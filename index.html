@@ -6,6 +6,8 @@
 <title>어썸HR · 강사 관리</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <link rel="stylesheet" href="payroll.css">
+<link rel="stylesheet" href="site-auth.css">
+<script src="site-auth-core.js"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="어썸HR">
@@ -217,10 +219,27 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="stylesheet" href="withdrawals.css">
 </head>
-<body>
+<body class="hr-locked">
+<section id="site-auth" class="site-auth-shell" aria-labelledby="site-auth-title">
+  <div class="site-auth-card">
+    <div class="site-auth-brand">어썸잉글리쉬 · 강사 관리 시스템</div>
+    <h1 id="site-auth-title">어썸HR 로그인</h1>
+    <p class="site-auth-description">한 번 로그인하면 직원·면담·급여 등 모든 메뉴를 이용할 수 있습니다.</p>
+    <form id="site-login-form" hidden>
+      <label for="site-email">이메일<input id="site-email" type="email" name="email" autocomplete="username" required></label>
+      <label for="site-password">비밀번호<input id="site-password" type="password" name="password" autocomplete="current-password" required></label>
+      <button id="site-login-submit" class="btn btn-green" disabled>로그인</button>
+    </form>
+    <p id="site-auth-status" class="site-auth-status" role="status">로그인 상태를 확인하는 중...</p>
+    <div class="site-auth-extra"><button id="site-auth-retry" class="btn" type="button" hidden>다시 확인</button><button id="site-auth-signout" class="btn" type="button" hidden>다른 계정 사용</button></div>
+    <noscript><p>이 사이트를 사용하려면 JavaScript를 켜주세요.</p></noscript>
+  </div>
+</section>
+<div id="hr-app" hidden inert>
 
 <div class="topbar">
   <div class="topbar-inner">
+    <div class="site-session"><span id="site-session-email" class="site-session-email"></span><button id="site-logout" type="button" class="btn">로그아웃</button></div>
     <div class="logo-row">
       <span class="logo-name">어썸잉글리쉬</span>
       <span class="logo-sub">강사 관리 시스템</span>
@@ -760,7 +779,7 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 // ══ SUPABASE CONFIG ══
 const SUPABASE_URL = 'https://rgwezytznkbvwgmfsgex.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_Tzf67XsbBTTSENHWrJnyZw_YmXmORhH';
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const sb = HRAccess.guardedClient(window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY),()=>AppAuth);
 
 // 소수 만원 입력(2.5)→정수 원(25000) / 정수 만원(220)→그대로
 function toSalInt(v){const f=parseFloat(v)||0;return Number.isInteger(f)?f:Math.round(f*10000);}
@@ -768,9 +787,10 @@ function toSalInt(v){const f=parseFloat(v)||0;return Number.isInteger(f)?f:Math.
 function fmtSal(v){if(!v)return '';return v>=10000?`${+(v/10000).toFixed(1)}만원`:`${v}만원`;}
 
 // ══ DATA (in-memory cache) ══
-let data = {teachers:[], exited:[], interviews:[], checkins:[],
+function emptyHRData(){return {teachers:[], exited:[], interviews:[], checkins:[],
   salaryHistory:{}, growthHistory:{}, bdMemos:[], leaves:[],
-  leaveQuota:{}, positions:['부장','팀장','풀타임강사','파트타임강사','풀타임사무','파트타임사무']};
+  leaveQuota:{}, positions:['부장','팀장','풀타임강사','파트타임강사','풀타임사무','파트타임사무']};}
+let data=emptyHRData();
 
 // Potential availability and ordering share one settings row for atomic saves.
 const CANDIDATE_KEY='potential_board_v1';
@@ -954,6 +974,7 @@ function teacherToDB(t){return {name:t.name, branch:t.branch, position:t.positio
   severance_start:t.severanceStart||null};}
 
 async function loadAll(){
+  const accessTicket=AppAuth.assert();
   try{
     const [ts, ex, iv, ci, sh, gh, lv, lq, bm, st] = await Promise.all([
       sb.from('teachers').select('*').order('sort_order',{ascending:true}).order('id',{ascending:true}),
@@ -967,6 +988,9 @@ async function loadAll(){
       sb.from('birthday_memos').select('*').order('id',{ascending:false}),
       sb.from('settings').select('*'),
     ]);
+    if(!AppAuth.isCurrent(accessTicket))return;
+    const failed=[ts,ex,iv,ci,sh,gh,lv,lq,bm,st].find(result=>result.error);
+    if(failed)throw new Error('직원 자료를 불러오지 못했습니다. 다시 로그인하거나 연결 상태를 확인해주세요.');
     data.teachers = (ts.data||[]).map(teacherFromDB);
     data.exited   = (ex.data||[]).map(r=>({id:r.id, name:r.name, branch:r.branch, position:r.position,
       start:r.start_date, end:r.end_date, exitDate:r.exit_date, months:r.months||0,
@@ -998,9 +1022,14 @@ async function loadAll(){
     data.potentialBoard=(st.data||[]).find(r=>r.key==='potential_board_v1')?.value||null;
     if(posRow && posRow.value) data.positions = posRow.value;
   } catch(e){
-    console.error('loadAll error', e);
-    alert('데이터 로딩 실패: '+e.message);
+    throw e;
   }
+}
+
+function clearHRData(){
+  data=emptyHRData();currentProfileTeacher=null;candidateUndo=null;candidateNotice='';candidateDrag=null;candidateBusy=false;dragSrcId=null;leaveHistoryTeacher=null;_editCtx=null;_teacherFilter='all';
+  if(typeof withdrawalViews!=='undefined')for(const id of [...withdrawalViews.keys()])disposeWithdrawalView(id);
+  if(typeof Chart!=='undefined'&&Chart.instances)for(const chart of Object.values(Chart.instances))chart.destroy();
 }
 
 function save(){/* no-op — DB writes happen in individual actions */}
@@ -1027,6 +1056,7 @@ let currentGroup = 'dashboard';
 let currentSubPage = 'dashboard';
 
 function go(groupOrPageId){
+  if(!AppAuth.isAuthorized())return;
   // TOP_TABS 중 하나면 그룹 전환
   if(TOP_TABS.includes(groupOrPageId)){
     currentGroup = groupOrPageId;
@@ -1189,6 +1219,7 @@ function pendingPromises(){return data.interviews.filter(i=>i.promise&&i.promise
 
 // ══ RENDER ══
 function render(){
+  if(!AppAuth.isAuthorized())return;
   if(currentSubPage==='payroll'&&typeof PayrollApp!=='undefined')PayrollApp.render();
   renderDash();renderTeachers();renderInterviewLog();renderCheckin();renderContract();
   renderSignals();renderBirthday();renderLeave();renderExited();renderRetention();populateSels();renderPositionList();
@@ -2206,27 +2237,7 @@ async function removePosition(i){
 function exportData(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='awesome-hr-backup.json';a.click()}
 function clearData(){alert('전체 초기화는 Supabase 대시보드에서 직접 하세요 (안전을 위해)')}
 
-// 페이지 로드 시 DB에서 읽어와서 렌더링
-document.addEventListener('DOMContentLoaded', async ()=>{
-  // 로딩 표시
-  const loadingMsg=document.createElement('div');
-  loadingMsg.id='loading-msg';
-  loadingMsg.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(255,255,255,0.95);display:flex;align-items:center;justify-content:center;z-index:9999;font-size:14px;color:#666';
-  loadingMsg.textContent='데이터를 불러오는 중...';
-  document.body.appendChild(loadingMsg);
-
-  await loadAll();
-
-  const today=new Date().toISOString().split('T')[0];
-  ['t-start','iv-date','lv-date','ex-date','gr-date','sal-date'].forEach(i=>{const el=document.getElementById(i);if(el)el.value=i==='sal-date'?salaryDateKST():today});
-  const e=new Date();e.setFullYear(e.getFullYear()+1);
-  const tEnd=document.getElementById('t-end');if(tEnd)tEnd.value=e.toISOString().split('T')[0];
-
-  // 대시보드로 초기 로드 (서브탭 설정 포함)
-  go('dashboard');
-
-  document.getElementById('loading-msg').remove();
-});
+// Initial loading and session changes are handled once by site-auth.js.
 </script>
 
 
@@ -2448,7 +2459,9 @@ async function saveEdit(){
 }
 </script>
 <script src="payroll-core.js"></script>
+<script src="site-auth.js"></script>
 <script src="payroll.js"></script>
+</div>
 </body>
 </html>
 

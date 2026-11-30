@@ -1,6 +1,6 @@
 # 월별 급여 관리
 
-상단의 **급여** 메뉴에서 관리자 계정으로 로그인합니다. 지점·귀속월을 선택한 뒤 직원별 급여를 작성합니다. 기존 급여 인상 이력은 월별 지급 내역과 별도로 유지됩니다.
+사이트 입구에서 허용된 계정으로 한 번 로그인한 뒤 상단의 **급여** 메뉴를 사용합니다. 급여 메뉴의 별도 로그인은 없습니다. 지점·귀속월을 선택한 뒤 직원별 급여를 작성합니다. 기존 급여 인상 이력은 월별 지급 내역과 별도로 유지됩니다.
 
 ## 매달 사용하는 순서
 
@@ -27,7 +27,7 @@
 
 ## 설치와 권한
 
-정적 파일 `index.html`, `payroll-core.js`, `payroll.js`, `payroll.css`를 함께 배포합니다. 별도 빌드가 필요 없습니다. 엑셀 도구는 공식 SheetJS CDN의 고정 버전 `0.20.3`을 필요할 때만 불러옵니다.
+정적 파일 `index.html`, `site-auth-core.js`, `site-auth.js`, `site-auth.css`, `payroll-core.js`, `payroll.js`, `payroll.css`를 함께 배포합니다. 별도 빌드가 필요 없습니다. 엑셀 도구는 공식 SheetJS CDN의 고정 버전 `0.20.3`을 필요할 때만 불러옵니다.
 
 Supabase에 `database/payroll.sql`을 한 번 적용합니다. 이 스크립트는 새 급여 테이블과 정책만 추가합니다. 관리자 계정은 Supabase Auth에서 생성·이메일 확인 후 서버 관리자 권한으로 등록합니다. 관리자 이메일·사용자 ID·실제 급여 자료는 저장소에 커밋하지 않습니다.
 
@@ -41,15 +41,17 @@ on conflict do nothing;
 
 `anon` 역할에는 급여 테이블 권한을 부여하지 않습니다. 일반 로그인 계정도 `payroll_admins`에 없으면 급여에 접근할 수 없습니다. 클라이언트는 관리자 명단·수정 이력을 추가·변경·삭제할 권한이 없습니다. 수정 이력은 비공개 스키마의 감사 트리거만 기록합니다.
 
+사이트 전체 인증은 같은 허용 목록을 사용합니다. 직원·면담·계약 급여·연차 등 기존 자료도 보호하려면 공통 로그인 프런트엔드를 먼저 배포한 직후 `database/site-access.sql`을 적용합니다. 이 스크립트는 기존 인사 테이블의 익명 접근과 TRUNCATE 권한을 회수하고, 허용된 계정만 기존 조회·입력·수정·삭제 작업을 하도록 RLS를 제한합니다. 같은 프로젝트를 사용하는 다른 앱의 워크스페이스 테이블은 변경하지 않습니다.
+
 월별 저장은 기존 버전 번호를 조건으로 하므로 다른 창의 변경을 덮어쓰지 않습니다. 급여 자료는 브라우저 저장소에 저장하지 않고 메모리와 Supabase에만 보관하며, 로그아웃하면 화면·입력·가져오기 자료를 비웁니다.
 
 ## 검증
 
 ```sh
-node --test payroll.test.cjs severance.test.cjs withdrawal.test.cjs
+node --test site-auth.test.cjs payroll.test.cjs severance.test.cjs withdrawal.test.cjs
 node --check payroll.js
 ```
 
-테스트는 가상 직원 자료만 사용합니다. 데이터베이스 검증에서는 인증되지 않은 접근·비관리자 접근·확정 급여 변경·초과 지급·중복 지급·동시 수정·감사 기록 및 숫자 반올림을 확인합니다.
+테스트는 가상 직원 자료만 사용합니다. 공통 인증 테스트는 로그인 전 인사 조회 차단, 허용되지 않은 계정 차단, 한 번의 인증으로 급여 사용, 세션 만료·로그아웃·권한 회수 시 메모리와 화면 비우기, 늦게 도착한 응답 차단을 확인합니다. 데이터베이스 검증에서는 익명·비허용 계정의 인사 접근, 확정 급여 변경, 초과 지급, 동시 수정, 감사 기록 및 숫자 반올림을 확인합니다.
 
 공식 참고: [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [Supabase 비밀번호 로그인](https://supabase.com/docs/reference/javascript/auth-signinwithpassword), [SheetJS 브라우저 스크립트](https://docs.sheetjs.com/docs/getting-started/installation/standalone/).

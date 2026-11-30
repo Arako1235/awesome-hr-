@@ -14,25 +14,18 @@ const PayrollApp=(()=>{
   const action=(name,label,extra='',cls='')=>`<button type="button" class="btn ${cls}" data-pr-action="${name}" ${extra} ${state.busy?'disabled':''}>${label}</button>`;
   function message(text,error=false){state.notice=text;state.error=error;render();}
   function resetPrivate(){state.runs=[];state.editor=null;state.payment=null;state.audit=null;state.pending=null;state.allowed=false;state.year='';state.epoch++;}
-  function guard(){if(!state.allowed||!state.user)throw new Error('급여 관리자 로그인이 필요합니다.');}
-  async function sessionChanged(){
-    const epoch=++state.epoch;
+  function guard(){AppAuth.assert();if(!state.allowed||!state.user)throw new Error('사이트 로그인이 필요합니다.');}
+  function clearSession(){resetPrivate();state.user=null;state.loading=false;state.notice='';state.error=false;render();}
+  async function setSession(user){
+    if(!user){clearSession();return;}
+    if(state.user?.id!==user.id)resetPrivate();
+    state.user=user;state.allowed=true;
+    const epoch=state.epoch;
     state.loading=true;render();
     try{
-      const {data:auth,error}=await sb.auth.getUser();
-      if(epoch!==state.epoch)return;
-      if(error||!auth?.user){resetPrivate();state.user=null;return;}
-      const user=auth.user;
-      if(state.user?.id!==user.id)resetPrivate();
-      state.user=user;
-      const activeEpoch=state.epoch;
-      const membership=await sb.from('payroll_admins').select('user_id').eq('user_id',user.id).maybeSingle();
-      if(activeEpoch!==state.epoch)return;
-      if(membership.error)throw new Error('급여 저장소 연결을 확인해주세요. 관리자 초기 설정이 필요할 수 있습니다.');
-      state.allowed=!!membership.data;
-      if(state.allowed)await loadRuns();else resetPrivate();
-    }catch(error){resetPrivate();state.notice=error.message;state.error=true;}
-    finally{state.loading=false;render();}
+      await loadRuns();
+    }catch(error){if(epoch===state.epoch){state.notice=error.message;state.error=true;}}
+    finally{if(epoch===state.epoch){state.loading=false;render();}}
   }
   async function loadRuns(){
     guard();const epoch=state.epoch,year=state.month.slice(0,4);
@@ -55,16 +48,16 @@ const PayrollApp=(()=>{
   }
   function render(){
     const root=host();if(!root)return;
-    if(state.loading){root.innerHTML='<div class="pr-empty" role="status">급여 관리 권한을 확인하는 중...</div>';return;}
+    if(state.loading){root.innerHTML='<div class="pr-empty" role="status">급여대장을 불러오는 중...</div>';return;}
     const notice=state.notice?`<div class="pr-notice ${state.error?'error':''}" role="${state.error?'alert':'status'}">${esc(state.notice)}</div>`:'';
     if(!state.allowed){
-      root.innerHTML=notice+`<div class="card pr-login"><h3>급여 관리자 로그인</h3><p class="pr-help">등록된 관리자만 월별 급여와 지급 내역을 조회할 수 있습니다.</p>${state.user?`<p class="pr-identity">${esc(state.user.email)}</p><p>이 계정에는 급여 관리 권한이 없습니다.</p>${action('logout','로그아웃')}`:`<form data-pr-form="login"><label>이메일<input name="email" type="email" autocomplete="username" required></label><label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label><button class="btn btn-green" ${state.busy?'disabled':''}>로그인</button></form>`}</div>`;
+      root.innerHTML='';
       return;
     }
     const run=chosen();
     const rows=matches().flatMap(r=>r.entries.filter(e=>!state.search||P.aliases(e.name).some(a=>a.includes(P.key(state.search)))||e.name.toLowerCase().includes(state.search.toLowerCase())).map(e=>({run:r,entry:e})));
     const net=rows.reduce((s,x)=>s+safeTotal(x.entry),0),paidSum=rows.reduce((s,x)=>s+paid(x.run,x.entry.employee_key),0);
-    root.innerHTML=notice+`<div class="pr-toolbar"><label>귀속월<input id="pr-month" type="month" value="${state.month}" aria-label="귀속월"></label><label>지점<select id="pr-branch"><option ${state.branch==='공릉'?'selected':''}>공릉</option><option ${state.branch==='중계'?'selected':''}>중계</option></select></label><label>직원 검색<input id="pr-search" type="search" value="${esc(state.search)}" placeholder="이름"></label><label class="pr-history-toggle"><input id="pr-all-months" type="checkbox" ${state.allMonths?'checked':''}>해당 연도 전체 월</label><span class="pr-spacer"></span>${action('refresh','새로고침')}${action('logout','로그아웃')}</div>
+    root.innerHTML=notice+`<div class="pr-toolbar"><label>귀속월<input id="pr-month" type="month" value="${state.month}" aria-label="귀속월"></label><label>지점<select id="pr-branch"><option ${state.branch==='공릉'?'selected':''}>공릉</option><option ${state.branch==='중계'?'selected':''}>중계</option></select></label><label>직원 검색<input id="pr-search" type="search" value="${esc(state.search)}" placeholder="이름"></label><label class="pr-history-toggle"><input id="pr-all-months" type="checkbox" ${state.allMonths?'checked':''}>해당 연도 전체 월</label><span class="pr-spacer"></span>${action('refresh','새로고침')}</div>
       <div class="pr-summary"><div><small>실지급액 합계 · ${rows.length}건</small><strong>${amount(net)}</strong></div><div><small>지급 기록 합계</small><strong>${amount(paidSum)}</strong></div><div><small>남은 지급액</small><strong>${amount(net-paidSum)}</strong></div></div>
       <div class="pr-actions">${action('add','+ 직원 급여 추가','','btn-green')}${action('copy','전월 불러오기')}${action('import','엑셀 가져오기')}${action('export','엑셀 내보내기')}${run?action('status',run.status==='confirmed'?'확정 해제':'이달 급여 확정','',run.status==='draft'?'btn-green':''):''}${run?action('audit','수정 이력'):''}<input id="pr-files" type="file" accept=".xlsx" multiple hidden></div>
       <p class="pr-help">${esc(state.month)} ${state.branch} · ${run?(run.status==='confirmed'?'확정한 급여입니다. 지급 내역을 기록할 수 있습니다.':'작성 중입니다. 직원별 내역을 검토한 뒤 확정해주세요.'):'등록한 급여가 없습니다. 직원 급여를 추가하거나 기존 엑셀을 가져오세요.'}</p>
@@ -72,7 +65,7 @@ const PayrollApp=(()=>{
       <div class="pr-scroll"><table class="pr-table"><thead><tr><th>직원 / 귀속월</th><th>기본급</th><th>추가 수당</th><th>차감·공제</th><th>실지급액</th><th>지급 기록</th><th>상태</th><th>관리</th></tr></thead><tbody>${rows.length?rows.map(({run:r,entry:e})=>{
         const c=P.calculate(e),p=paid(r,e.employee_key),attrs=`data-run="${r.id}" data-key="${esc(e.employee_key)}"`;
         return `<tr><td><span class="pr-name">${esc(e.name)}</span><span class="pr-muted">${r.month.slice(0,7)} · ${esc(e.position)}</span></td><td>${amount(c.base)}</td><td>${amount(c.extra)}</td><td>${amount(c.attendance+c.withheld)}</td><td><strong>${amount(c.net)}</strong>${c.refund||c.adjustment?'<br><span class="pr-muted">정산 포함</span>':''}</td><td>${amount(p)}<br><span class="pr-muted">잔액 ${amount(c.net-p)}</span></td><td><span class="pr-badge ${r.status}">${r.status==='draft'?'작성 중':p>=c.net?'지급 기록 완료':p?'일부 지급':'확정'}</span>${!e.reviewed?'<br><span class="pr-muted">검토 필요</span>':''}</td><td>${action('edit',r.status==='confirmed'?'상세':'수정',attrs)} ${r.status==='confirmed'?action('payment','지급 기록',attrs):''}</td></tr>`;
-      }).join(''):'<tr><td colspan="8"><div class="pr-empty">선택한 조건의 급여 내역이 없습니다.</div></td></tr>'}</tbody></table></div><p class="pr-identity">급여 관리자 · ${esc(state.user.email)}</p>`;
+      }).join(''):'<tr><td colspan="8"><div class="pr-empty">선택한 조건의 급여 내역이 없습니다.</div></td></tr>'}</tbody></table></div>`;
   }
   function field(label,name,value,type='number',attributes=''){
     return `<label>${label}<input data-pr-field="${name}" type="${type}" value="${esc(value)}" ${attributes} ${state.editor?.readonly?'disabled':''}></label>`;
@@ -113,10 +106,6 @@ const PayrollApp=(()=>{
   }
   async function handleAction(button){
     const name=button.dataset.prAction;
-    if(name==='logout'){
-      resetPrivate();state.user=null;state.notice='';render();
-      const result=await sb.auth.signOut({scope:'local'});if(result.error)message('로그아웃 상태를 확인해주세요.',true);return;
-    }
     guard();
     if(name==='refresh'){if(state.editor&&!confirm('저장하지 않은 입력을 닫고 다시 불러올까요?'))return;state.editor=null;await loadRuns();state.notice='최신 내역을 불러왔습니다.';return;}
     if(name==='add'){
@@ -230,12 +219,6 @@ const PayrollApp=(()=>{
     X.writeFile(wb,`급여대장_${state.branch}_${state.allMonths?state.month.slice(0,4):state.month}.xlsx`);
   }
   async function submit(form){
-    if(form.dataset.prForm==='login'){
-      const email=form.elements.email.value.trim(),password=form.elements.password.value;form.elements.password.value='';
-      const result=await sb.auth.signInWithPassword({email,password});
-      if(result.error)throw new Error('이메일 또는 비밀번호를 확인해주세요.');
-      state.notice='';await sessionChanged();return;
-    }
     if(form.dataset.prForm==='payment'){
       guard();const previous=state.runs.find(r=>r.id===state.payment.runId),next=P.clone(previous);
       if(next.status!=='confirmed')throw new Error('확정한 급여에만 지급을 기록할 수 있습니다.');
@@ -279,12 +262,8 @@ const PayrollApp=(()=>{
         if(state.year!==state.month.slice(0,4))void withBusy(loadRuns);else render();
       }
     });
-    sb.auth.onAuthStateChange((event)=>{
-      if(event==='SIGNED_OUT'){resetPrivate();state.user=null;state.loading=false;render();}
-      else if(['SIGNED_IN','INITIAL_SESSION','TOKEN_REFRESHED','USER_UPDATED'].includes(event))setTimeout(()=>void sessionChanged(),0);
-    });
-    void sessionChanged();
+    render();
   }
   document.addEventListener('DOMContentLoaded',init);
-  return {render,openTeacher};
+  return {render,openTeacher,setSession,clearSession};
 })();
