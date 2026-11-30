@@ -90,6 +90,12 @@ test('negative source deduction is a refund instead of an invalid negative deduc
   const e=P.importWorkbook(wb,'공릉.xlsx').runs[0].entries[0];
   assert.equal(e.deduction,0);assert.equal(e.refund,10000);assert.equal(P.calculate(e).net,2010000);
 });
+test('an unused source allowance is flagged as an adjustment instead of a fabricated tax',()=>{
+  const wb=workbook(headers,{4:{D:'테스트 직원',F:2000000,H:100000,J:100000,K:{v:1900000,f:'F4-J4'}}});
+  const e=P.importWorkbook(wb,'중계.xlsx').runs[0].entries[0];
+  assert.equal(e.items[0].taxRate,0);assert.equal(e.adjustment,-100000);assert.equal(P.calculate(e).net,1900000);
+  assert.ok(e.source.issues.some(v=>v.includes('포함되지 않은')));
+});
 test('current and historical names can match one employee without conflating ambiguous names',()=>{
   const teachers=[{id:1,name:'Test 테스트',branch:'공릉'}];
   assert.equal(P.employeeKey('테스트 (Test)',teachers,'공릉'),'teacher:1');

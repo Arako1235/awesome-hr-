@@ -226,7 +226,11 @@
             if(c===0&&value)issues.push('공제 표기액과 실지급액 수식의 적용 방식 확인');
           }
           else if(/연말정산환급/.test(label))entry.refund+=c*value;
-          else if(value>=0&&c>=0&&c<=1)entry.items.push({label,amount:value,taxRate:+(100*(1-c)).toFixed(6)});
+          else if(value>=0&&c===0){
+            entry.items.push({label,amount:value,taxRate:0});entry.adjustment-=value;
+            if(value)issues.push(label+': 원본 실지급액 수식에 포함되지 않은 금액 확인');
+          }
+          else if(value>=0&&c>0&&c<=1)entry.items.push({label,amount:value,taxRate:+(100*(1-c)).toFixed(6)});
           else{entry.adjustment+=c*value;issues.push(label+': 별도 조정 금액 확인');}
         }
         const noteCol=colOf('비고');entry.note=String(sheet[(noteCol||'I')+r]?.v||'');
