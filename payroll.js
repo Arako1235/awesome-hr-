@@ -57,18 +57,29 @@ const PayrollApp=(()=>{
     const run=chosen();
     const rows=matches().flatMap(r=>r.entries.filter(e=>!state.search||P.aliases(e.name).some(a=>a.includes(P.key(state.search)))||e.name.toLowerCase().includes(state.search.toLowerCase())).map(e=>({run:r,entry:e})));
     const net=rows.reduce((s,x)=>s+safeTotal(x.entry),0),paidSum=rows.reduce((s,x)=>s+paid(x.run,x.entry.employee_key),0);
-    root.innerHTML=notice+`<div class="pr-toolbar"><label>귀속월<input id="pr-month" type="month" value="${state.month}" aria-label="귀속월"></label><label>지점<select id="pr-branch"><option ${state.branch==='공릉'?'selected':''}>공릉</option><option ${state.branch==='중계'?'selected':''}>중계</option></select></label><label>직원 검색<input id="pr-search" type="search" value="${esc(state.search)}" placeholder="이름"></label><label class="pr-history-toggle"><input id="pr-all-months" type="checkbox" ${state.allMonths?'checked':''}>해당 연도 전체 월</label><span class="pr-spacer"></span>${action('refresh','새로고침')}</div>
-      <div class="pr-summary"><div><small>실지급액 합계 · ${rows.length}건</small><strong>${amount(net)}</strong></div><div><small>지급 기록 합계</small><strong>${amount(paidSum)}</strong></div><div><small>남은 지급액</small><strong>${amount(net-paidSum)}</strong></div></div>
+    const unreviewed=run?run.entries.filter(e=>!e.reviewed).length:0;
+    const completed=run?.status==='confirmed'&&run.entries.length>0&&run.entries.every(e=>paid(run,e.employee_key)>=safeTotal(e));
+    const stage=run?.status==='confirmed'?3:run?.entries.length&&!unreviewed?2:1;
+    const period=state.month.slice(0,4)+'년 '+Number(state.month.slice(5))+'월';
+    const heading=`<div class="pr-month-heading"><div><h2>${period} · ${state.branch}</h2><p>${run?run.entries.length+'명'+(unreviewed?' · 검토 필요 '+unreviewed+'명':' · 검토 완료'):'이달 급여 작성을 시작하세요.'}</p></div><span class="pr-badge ${run?.status||'draft'}">${completed?'지급 기록 완료':run?.status==='confirmed'?'급여 확정':run?'작성 중':'작성 전'}</span></div><ol class="pr-steps" aria-label="선택한 월의 급여 진행">${['급여 작성','검토·확정','지급 기록'].map((label,i)=>`<li class="${i+1<stage?'done':i+1===stage?'current':''}" ${i+1===stage?'aria-current="step"':''}><span>${i+1<stage?'✓':i+1}</span>${label}</li>`).join('')}</ol>`;
+    root.innerHTML=notice+heading+`<div class="pr-toolbar"><label>귀속월<input id="pr-month" type="month" value="${state.month}" aria-label="귀속월"></label><label>지점<select id="pr-branch"><option ${state.branch==='공릉'?'selected':''}>공릉</option><option ${state.branch==='중계'?'selected':''}>중계</option></select></label><label>직원 검색<input id="pr-search" type="search" value="${esc(state.search)}" placeholder="이름"></label><label class="pr-history-toggle"><input id="pr-all-months" type="checkbox" ${state.allMonths?'checked':''}>해당 연도 전체 월</label><span class="pr-spacer"></span>${action('refresh','새로고침')}</div>
+      <div class="pr-summary"><div><small>${state.allMonths?state.month.slice(0,4)+'년 전체':'선택한 월'}${state.search?' · 검색 결과':''} · ${rows.length}건 실지급액</small><strong>${amount(net)}</strong></div><div><small>지급 기록 합계</small><strong>${amount(paidSum)}</strong></div><div><small>남은 지급액</small><strong>${amount(net-paidSum)}</strong></div></div>
       <div class="pr-actions">${action('add','+ 직원 급여 추가','','btn-green')}${action('copy','전월 불러오기')}${action('import','엑셀 가져오기')}${action('export','엑셀 내보내기')}${run?action('status',run.status==='confirmed'?'확정 해제':'이달 급여 확정','',run.status==='draft'?'btn-green':''):''}${run?action('audit','수정 이력'):''}<input id="pr-files" type="file" accept=".xlsx" multiple hidden></div>
       <p class="pr-help">${esc(state.month)} ${state.branch} · ${run?(run.status==='confirmed'?'확정한 급여입니다. 지급 내역을 기록할 수 있습니다.':'작성 중입니다. 직원별 내역을 검토한 뒤 확정해주세요.'):'등록한 급여가 없습니다. 직원 급여를 추가하거나 기존 엑셀을 가져오세요.'}</p>
       ${state.pending?renderImport():''}${state.editor?renderEditor():''}${state.payment?renderPayment():''}${state.audit?renderAudit():''}
       <div class="pr-scroll"><table class="pr-table"><thead><tr><th>직원 / 귀속월</th><th>기본급</th><th>추가 수당</th><th>차감·공제</th><th>실지급액</th><th>지급 기록</th><th>상태</th><th>관리</th></tr></thead><tbody>${rows.length?rows.map(({run:r,entry:e})=>{
         const c=P.calculate(e),p=paid(r,e.employee_key),attrs=`data-run="${r.id}" data-key="${esc(e.employee_key)}"`;
         return `<tr><td><span class="pr-name">${esc(e.name)}</span><span class="pr-muted">${r.month.slice(0,7)} · ${esc(e.position)}</span></td><td>${amount(c.base)}</td><td>${amount(c.extra)}</td><td>${amount(c.attendance+c.withheld)}</td><td><strong>${amount(c.net)}</strong>${c.refund||c.adjustment?'<br><span class="pr-muted">정산 포함</span>':''}</td><td>${amount(p)}<br><span class="pr-muted">잔액 ${amount(c.net-p)}</span></td><td><span class="pr-badge ${r.status}">${r.status==='draft'?'작성 중':p>=c.net?'지급 기록 완료':p?'일부 지급':'확정'}</span>${!e.reviewed?'<br><span class="pr-muted">검토 필요</span>':''}</td><td>${action('edit',r.status==='confirmed'?'상세':'수정',attrs)} ${r.status==='confirmed'?action('payment','지급 기록',attrs):''}</td></tr>`;
-      }).join(''):'<tr><td colspan="8"><div class="pr-empty">선택한 조건의 급여 내역이 없습니다.</div></td></tr>'}</tbody></table></div>`;
+      }).join(''):`<tr><td colspan="8"><div class="pr-empty">${state.search?'검색한 직원의 급여 내역이 없습니다.':'아직 등록한 급여가 없습니다.<br>처음에는 엑셀 가져오기, 다음 달부터는 전월 불러오기를 이용하세요.'}</div></td></tr>`}</tbody></table></div>`;
   }
   function field(label,name,value,type='number',attributes=''){
     return `<label>${label}<input data-pr-field="${name}" type="${type}" value="${esc(value)}" ${attributes} ${state.editor?.readonly?'disabled':''}></label>`;
+  }
+  function renderBreakdown(entry){
+    try{
+      const c=P.calculate(entry);
+      return `<dl class="pr-breakdown"><div><dt>기본급 + 추가 수당</dt><dd>${amount(c.base+c.extra)}</dd></div><div><dt>근태 차감 + 세금·보험</dt><dd>− ${amount(c.attendance+c.withheld)}</dd></div><div><dt>환급·조정</dt><dd>${amount(c.refund+c.adjustment)}</dd></div></dl>`;
+    }catch{return '<p class="pr-help">입력한 금액을 확인하면 계산 내역이 표시됩니다.</p>';}
   }
   function renderEditor(){
     const {entry:e,readonly}=state.editor,select=(v,s)=>v===s?'selected':'';
@@ -82,7 +93,7 @@ const PayrollApp=(()=>{
       <div class="pr-grid">${field('1차 지급 예정액 (원, 선택)','plannedFirst',e.plannedFirst??'','number','min="0" step="1"')}${field('2차 지급 예정액 (원, 선택)','plannedSecond',e.plannedSecond??'','number','min="0" step="1"')}</div>
       ${e.source?`<details class="pr-source"><summary>가져온 원본과 확인 사항</summary><p>${esc(e.source.file)} · ${esc(e.source.sheet)} · ${e.source.row}행<br>원본 실지급액: ${amount(e.source.net)}</p><ul>${(e.source.issues||[]).map(w=>`<li>${esc(w)}</li>`).join('')}<li>메모의 수업시간·일할계산 근거를 원본과 대조해주세요.</li></ul><pre>${esc(JSON.stringify(e.source.inputs,null,2))}</pre></details>`:''}
       <label class="pr-check"><input type="checkbox" data-pr-field="reviewed" ${e.reviewed?'checked':''} ${readonly?'disabled':''}>근무시간·수당·공제·정산 내역을 검토했습니다.</label>
-      <div class="pr-editor-total"><span>실지급액</span><strong id="pr-editor-net">${amount(safeTotal(e))}</strong></div><div id="pr-editor-error" class="pr-inline-error" role="alert"></div><div class="pr-actions">${readonly?'':action('save-entry','급여 저장','','btn-green')}${action('close-editor',readonly?'닫기':'취소')}${!readonly&&!state.editor.isNew?action('remove-entry','직원 항목 제외'):''}</div></section>`;
+      <div id="pr-editor-breakdown">${renderBreakdown(e)}</div><div class="pr-editor-total"><span>실지급액</span><strong id="pr-editor-net">${amount(safeTotal(e))}</strong></div><div id="pr-editor-error" class="pr-inline-error" role="alert"></div><div class="pr-actions">${readonly?'':action('save-entry','급여 저장','','btn-green')}${action('close-editor',readonly?'닫기':'취소')}${!readonly&&!state.editor.isNew?action('remove-entry','직원 항목 제외'):''}</div></section>`;
   }
   function renderPayment(){
     const {runId,key}=state.payment,run=state.runs.find(r=>r.id===runId),entry=run.entries.find(e=>e.employee_key===key),balance=safeTotal(entry)-paid(run,key);
@@ -91,7 +102,7 @@ const PayrollApp=(()=>{
       ${balance>0?`<form data-pr-form="payment"><div class="pr-grid"><label>지급일<input type="date" name="date" value="${today()}" max="${today()}" required></label><label>지급액 (원)<input type="number" name="amount" min="1" max="${Math.floor(balance)}" step="1" value="${Math.floor(balance)}" required></label><label>구분·메모<input name="note" placeholder="1차 지급 / 2차 지급" maxlength="200"></label></div><div class="pr-actions"><button class="btn btn-green" ${state.busy?'disabled':''}>지급 내역 저장</button></div></form>`:''}${action('close-payment','닫기')}</section>`;
   }
   function renderImport(){
-    return `<section class="pr-editor pr-import"><h3>엑셀 가져오기 확인</h3><p class="pr-help">선택한 월을 새 급여대장으로 저장합니다. 모두 ‘작성 중’ 상태로 가져오며 실제 지급 기록은 생성하지 않습니다. 이미 저장된 월은 덮어쓰지 않습니다.</p>${state.pending.runs.map((r,i)=>{
+    return `<section class="pr-editor pr-import"><h3>엑셀 가져오기 확인</h3><p class="pr-help">선택한 월을 새 급여대장으로 저장합니다. 모두 ‘작성 중’ 상태로 가져오며 실제 지급 기록은 생성하지 않습니다. 이미 저장된 월은 덮어쓰지 않습니다.</p>${state.pending.warnings?.length?`<div class="pr-import-warnings" role="status"><strong>가져오지 않은 시트를 확인해주세요.</strong><ul>${state.pending.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`:''}${state.pending.runs.map((r,i)=>{
       const exists=state.runs.some(v=>v.branch===r.branch&&v.month===r.month),issues=r.entries.reduce((s,e)=>s+(e.source?.issues.length||0),0);
       return `<label><input type="checkbox" data-pr-import-index="${i}" ${r.selected&&!exists?'checked':''} ${exists?'disabled':''}><span>${r.branch} ${r.month.slice(0,7)} · ${r.entries.length}명 · ${amount(r.entries.reduce((s,e)=>s+safeTotal(e),0))}<br><small class="pr-muted">${exists?'이미 등록한 월':issues?'계산 확인 사항 '+issues+'건':'직원별 내역 검토 필요'}</small></span></label>`;
     }).join('')}<div class="pr-actions">${action('save-import','선택한 월 저장','','btn-green')}${action('close-import','취소')}</div></section>`;
@@ -168,6 +179,8 @@ const PayrollApp=(()=>{
       const payload=pending.map(r=>{P.validateRun(r);return {branch:r.branch,month:r.month,status:'draft',entries:r.entries.map(e=>({...e,net:P.calculate(e).net})),payments:[]};});
       const result=await sb.from('payroll_runs').insert(payload).select();
       if(result.error)throw new Error(result.error.code==='23505'?'이미 등록한 월이 포함되어 저장하지 못했습니다. 새로고침 후 다시 선택해주세요.':result.error.message);
+      const destination=pending.filter(r=>r.branch===state.branch).sort((a,b)=>b.month.localeCompare(a.month))[0]||pending.slice().sort((a,b)=>b.month.localeCompare(a.month))[0];
+      state.month=destination.month.slice(0,7);state.branch=destination.branch;state.search='';state.allMonths=false;state.editor=null;state.payment=null;state.audit=null;
       state.pending=null;await loadRuns();state.notice=pending.length+'개월의 급여를 작성 중 상태로 가져왔습니다. 직원별 계산 내역을 검토해주세요.';state.error=false;return;
     }
     if(name==='export'){await exportFile();return;}
@@ -177,6 +190,7 @@ const PayrollApp=(()=>{
     const entry=state.editor.entry;
     if(target.dataset.prField){const k=target.dataset.prField;entry[k]=target.type==='checkbox'?target.checked:target.type==='number'?(target.value===''?(k.startsWith('planned')?null:''):Number(target.value)):target.value;}
     else if(target.dataset.prItem!==undefined){const item=entry.items[+target.dataset.prItem],prop=target.dataset.prProp;if(item)item[prop]=prop==='label'?target.value:target.value===''?'':Number(target.value);}
+    document.getElementById('pr-editor-breakdown').innerHTML=renderBreakdown(entry);
     try{document.getElementById('pr-editor-net').textContent=amount(P.calculate(entry).net);document.getElementById('pr-editor-error').textContent='';}
     catch(error){document.getElementById('pr-editor-net').textContent='확인 필요';document.getElementById('pr-editor-error').textContent=error.message;}
   }
