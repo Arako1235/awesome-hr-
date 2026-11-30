@@ -230,6 +230,11 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
       <label for="site-password">비밀번호<input id="site-password" type="password" name="password" autocomplete="current-password" required></label>
       <button id="site-login-submit" class="btn btn-green" disabled>로그인</button>
     </form>
+    <form id="site-password-form" hidden>
+      <label for="site-new-password">새 비밀번호<input id="site-new-password" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label for="site-password-confirm">새 비밀번호 확인<input id="site-password-confirm" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button id="site-password-submit" class="btn btn-green">비밀번호 설정</button>
+    </form>
     <p id="site-auth-status" class="site-auth-status" role="status">로그인 상태를 확인하는 중...</p>
     <div class="site-auth-extra"><button id="site-auth-retry" class="btn" type="button" hidden>다시 확인</button><button id="site-auth-signout" class="btn" type="button" hidden>다른 계정 사용</button></div>
     <noscript><p>이 사이트를 사용하려면 JavaScript를 켜주세요.</p></noscript>
@@ -779,6 +784,8 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 // ══ SUPABASE CONFIG ══
 const SUPABASE_URL = 'https://rgwezytznkbvwgmfsgex.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_Tzf67XsbBTTSENHWrJnyZw_YmXmORhH';
+// Read only the link purpose before Supabase consumes the callback fragment.
+const siteAuthNeedsPassword = /(?:^#|&)type=(?:invite|recovery)(?:&|$)/.test(window.location?.hash||'');
 const sb = HRAccess.guardedClient(window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY),()=>AppAuth);
 
 // 소수 만원 입력(2.5)→정수 원(25000) / 정수 만원(220)→그대로

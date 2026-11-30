@@ -45,7 +45,7 @@
     }
     function authEvent(event){
       if(event==='SIGNED_OUT'){lock();return;}
-      if(['INITIAL_SESSION','SIGNED_IN','TOKEN_REFRESHED','USER_UPDATED'].includes(event))return refresh();
+      if(['INITIAL_SESSION','SIGNED_IN','TOKEN_REFRESHED','USER_UPDATED','PASSWORD_RECOVERY'].includes(event))return refresh();
     }
     return {snapshot,isCurrent,assert,refresh,signIn,signOut,authEvent,lock};
   }

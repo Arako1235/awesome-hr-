@@ -47,6 +47,13 @@ test('data load failure never reveals the site shell',async()=>{
   const {access,state}=setup({loadError:true});await access.refresh();
   assert.equal(access.snapshot().phase,'error');assert.equal(access.snapshot().authorized,false);assert.equal(state.readyCount,0);
 });
+
+test('recovery callbacks verify membership before loading private data',async()=>{
+  for(const member of [false,true]){
+    const {access,state}=setup({member});await access.authEvent('PASSWORD_RECOVERY');
+    assert.equal(access.snapshot().authorized,member);assert.equal(state.loadCount,member?1:0);
+  }
+});
 test('failed login does not query or load private tables',async()=>{
   const {access,state,events}=setup({loginError:true});await assert.rejects(access.signIn('a@example.invalid','fake'),/비밀번호/);
   assert.equal(state.loadCount,0);assert.equal(events.length,0);
