@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>어썸HR · 강사 관리</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="stylesheet" href="payroll.css">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="어썸HR">
@@ -227,6 +228,7 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
     <div class="nav-tabs">
       <div class="nav-tab active" onclick="go('dashboard')">📊 대시보드</div>
       <div class="nav-tab" onclick="go('teachers')">👥 강사</div>
+      <div class="nav-tab" onclick="go('payroll')">💵 급여</div>
       <div class="nav-tab" onclick="go('records')">💬 기록 <span class="tab-badge" id="promise-badge" style="display:none"></span></div>
       <div class="nav-tab" onclick="go('more')">⚙️ 더보기 <span class="tab-badge" id="more-badge" style="display:none"></span></div>
     </div>
@@ -289,6 +291,12 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 </div>
 
 <!-- ══ TEACHERS ══ -->
+<div id="page-payroll" class="page">
+  <div class="page-title">월별 급여 관리</div>
+  <div class="page-sub">직원별 급여 계산과 월별 지급 내역을 관리합니다</div>
+  <div id="payroll-root"></div>
+</div>
+
 <div id="page-teachers" class="page">
   <div class="page-title">강사 목록</div>
   <div class="page-sub">강사 이름을 클릭하면 상세 프로필 (면담·성장·급여 히스토리)을 볼 수 있습니다</div>
@@ -1004,6 +1012,7 @@ let currentProfileTeacher=null;
 const GROUPS = {
   dashboard: ['dashboard'],
   teachers:  ['teachers','exited','onboarding'],
+  payroll:   ['payroll'],
   records:   ['interview','checkin','leave','retention'],
   more:      ['contract','signals','birthday','settings']
 };
@@ -1012,7 +1021,7 @@ const GROUP_LABELS = {
   records:  [['interview','💬 면담'],['checkin','✅ 체크인'],['leave','📅 연차'],['retention','📈 퇴원율']],
   more:     [['contract','📋 계약 일정'],['signals','⚠️ 이탈 신호 가이드'],['birthday','🎂 생일'],['settings','⚙️ 설정']]
 };
-const TOP_TABS = ['dashboard','teachers','records','more'];
+const TOP_TABS = ['dashboard','teachers','payroll','records','more'];
 
 let currentGroup = 'dashboard';
 let currentSubPage = 'dashboard';
@@ -1180,6 +1189,7 @@ function pendingPromises(){return data.interviews.filter(i=>i.promise&&i.promise
 
 // ══ RENDER ══
 function render(){
+  if(currentSubPage==='payroll'&&typeof PayrollApp!=='undefined')PayrollApp.render();
   renderDash();renderTeachers();renderInterviewLog();renderCheckin();renderContract();
   renderSignals();renderBirthday();renderLeave();renderExited();renderRetention();populateSels();renderPositionList();
   document.getElementById('today-date').textContent=new Date().toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'long'});
@@ -1897,7 +1907,8 @@ function renderInnerSalary(name){
   });
   if(base){html+=`<div class="salary-row"><div class="salary-date">입사${t?.start?' ('+t.start+')':''}</div><div class="salary-amount">${fmtAmt(base,'')}</div><div class="salary-change sc-same">초봉</div><button onclick="deleteBaseSalary('${name}')" style="background:none;border:none;cursor:pointer;font-size:14px;padding:0 4px;opacity:0.5;flex-shrink:0;" title="삭제">🗑️</button></div>`;}
   document.getElementById('inner-salary').innerHTML=(html||'<div class="empty">급여 기록 없음</div>')
-    +`<button class="btn btn-sm" style="margin-top:12px;width:auto" onclick="document.getElementById('salary-add-form').style.display=document.getElementById('salary-add-form').style.display==='none'?'block':'none'">+ 급여 변경 기록</button>`;
+    +`<button class="btn btn-sm" style="margin-top:12px;width:auto" onclick="document.getElementById('salary-add-form').style.display=document.getElementById('salary-add-form').style.display==='none'?'block':'none'">+ 급여 변경 기록</button>
+    <button class="btn btn-sm" style="margin-top:12px;width:auto" onclick="PayrollApp.openTeacher(currentProfileTeacher)">월별 지급 내역 보기</button>`;
 }
 
 function renderInnerCheckins(name){
@@ -2436,5 +2447,8 @@ async function saveEdit(){
   else renderProfile(teacherName);
 }
 </script>
+<script src="payroll-core.js"></script>
+<script src="payroll.js"></script>
 </body>
 </html>
+
