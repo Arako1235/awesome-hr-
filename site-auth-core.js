@@ -38,6 +38,16 @@
       if(result.error)throw new Error('이메일 또는 비밀번호를 확인해주세요.');
       await refresh();
     }
+    async function sendLoginLink(email,emailRedirectTo){
+      const address=String(email||'').trim().toLowerCase();
+      if(!address)throw new Error('이메일을 입력해주세요.');
+      const {error}=await client.auth.signInWithOtp({
+        email:address,
+        options:{shouldCreateUser:false,emailRedirectTo},
+      });
+      if(error?.status===429)throw new Error('잠시 후 로그인 링크를 다시 요청해주세요.');
+      if(error)throw new Error('로그인 링크를 보내지 못했습니다. 등록된 이메일인지 확인하고 다시 시도해주세요.');
+    }
     async function signOut(){
       lock();
       const result=await client.auth.signOut({scope:'local'});
@@ -47,7 +57,7 @@
       if(event==='SIGNED_OUT'){lock();return;}
       if(['INITIAL_SESSION','SIGNED_IN','TOKEN_REFRESHED','USER_UPDATED','PASSWORD_RECOVERY'].includes(event))return refresh();
     }
-    return {snapshot,isCurrent,assert,refresh,signIn,signOut,authEvent,lock};
+    return {snapshot,isCurrent,assert,refresh,signIn,sendLoginLink,signOut,authEvent,lock};
   }
   function guardedClient(client,getAccess){
     function wrap(builder,ticket){

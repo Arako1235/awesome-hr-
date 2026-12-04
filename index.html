@@ -6,8 +6,8 @@
 <title>어썸HR · 강사 관리</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <link rel="stylesheet" href="payroll.css">
-<link rel="stylesheet" href="site-auth.css">
-<script src="site-auth-core.js"></script>
+<link rel="stylesheet" href="site-auth.css?v=email-link-1">
+<script src="site-auth-core.js?v=email-link-1"></script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="어썸HR">
@@ -224,12 +224,19 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
   <div class="site-auth-card">
     <div class="site-auth-brand">어썸잉글리쉬 · 강사 관리 시스템</div>
     <h1 id="site-auth-title">어썸HR 로그인</h1>
-    <p class="site-auth-description">한 번 로그인하면 직원·면담·급여 등 모든 메뉴를 이용할 수 있습니다.</p>
-    <form id="site-login-form" hidden>
-      <label for="site-email">이메일<input id="site-email" type="email" name="email" autocomplete="username" required></label>
-      <label for="site-password">비밀번호<input id="site-password" type="password" name="password" autocomplete="current-password" required></label>
-      <button id="site-login-submit" class="btn btn-green" disabled>로그인</button>
+    <p class="site-auth-description">등록된 이메일로 로그인 링크를 받으세요.</p>
+    <form id="site-link-form" hidden>
+      <label for="site-link-email">이메일<input id="site-link-email" type="email" name="email" autocomplete="email" required></label>
+      <button id="site-link-submit" class="btn btn-green" disabled>이메일로 로그인 링크 받기</button>
     </form>
+    <details id="site-password-login" hidden>
+      <summary>비밀번호로 로그인</summary>
+      <form id="site-login-form">
+        <label for="site-email">이메일<input id="site-email" type="email" name="email" autocomplete="username" required></label>
+        <label for="site-password">비밀번호<input id="site-password" type="password" name="password" autocomplete="current-password" required></label>
+        <button id="site-login-submit" class="btn btn-green" disabled>로그인</button>
+      </form>
+    </details>
     <form id="site-password-form" hidden>
       <label for="site-new-password">새 비밀번호<input id="site-new-password" type="password" autocomplete="new-password" minlength="8" required></label>
       <label for="site-password-confirm">새 비밀번호 확인<input id="site-password-confirm" type="password" autocomplete="new-password" minlength="8" required></label>
@@ -2466,7 +2473,7 @@ async function saveEdit(){
 }
 </script>
 <script src="payroll-core.js"></script>
-<script src="site-auth.js"></script>
+<script src="site-auth.js?v=email-link-1"></script>
 <script src="payroll.js"></script>
 </div>
 </body>

@@ -48,6 +48,23 @@ test('data load failure never reveals the site shell',async()=>{
   assert.equal(access.snapshot().phase,'error');assert.equal(access.snapshot().authorized,false);assert.equal(state.readyCount,0);
 });
 
+test('email links use existing accounts and verify membership before opening HR',async()=>{
+  const {access,client,state}=setup({user:null,member:false});
+  let request;
+  client.auth.signInWithOtp=async options=>{request=options;return {data:{session:null}};};
+  const redirect='https://hr.example.invalid/';
+  await access.sendLoginLink(' ADMIN@example.invalid ',redirect);
+  assert.deepEqual(request,{email:'admin@example.invalid',options:{shouldCreateUser:false,emailRedirectTo:redirect}});
+  assert.equal(state.loadCount,0);
+  state.user=user;
+  await access.authEvent('SIGNED_IN');
+  assert.equal(access.snapshot().phase,'denied');
+  assert.equal(state.loadCount,0);
+  state.member=true;
+  await access.authEvent('SIGNED_IN');
+  assert.equal(access.snapshot().phase,'ready');
+  assert.equal(state.loadCount,1);
+});
 test('recovery callbacks verify membership before loading private data',async()=>{
   for(const member of [false,true]){
     const {access,state}=setup({member});await access.authEvent('PASSWORD_RECOVERY');

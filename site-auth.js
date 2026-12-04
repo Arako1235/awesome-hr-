@@ -23,12 +23,14 @@ const AppAuth=(()=>{
     }else hideApp();
     const pending=['checking','loading'].includes(state.phase);
     el('site-auth-title').textContent=passwordSetup?'비밀번호 설정':'어썸HR 로그인';
-    el('site-login-form').hidden=pending||passwordSetup;
+    el('site-link-form').hidden=pending||passwordSetup;
+    el('site-password-login').hidden=pending||passwordSetup;
+    el('site-link-submit').disabled=busy||pending;
     el('site-password-form').hidden=!passwordSetup;
     el('site-auth-retry').hidden=!['error','denied'].includes(state.phase);
     el('site-auth-signout').hidden=!passwordSetup&&!['error','denied'].includes(state.phase);
     const status=el('site-auth-status');status.classList.toggle('error',!!state.error);status.setAttribute('role',state.error?'alert':'status');
-    status.textContent=state.error||(pending?(state.phase==='loading'?'직원 자료를 불러오는 중...':'로그인 상태를 확인하는 중...'):passwordSetup?'이 계정에서 사용할 비밀번호를 8자 이상 입력해주세요.':'등록된 계정으로 로그인해주세요.');
+    status.textContent=state.error||(pending?(state.phase==='loading'?'직원 자료를 불러오는 중...':'로그인 상태를 확인하는 중...'):passwordSetup?'이 계정에서 사용할 비밀번호를 8자 이상 입력해주세요.':'');
     el('site-login-submit').disabled=busy||pending;
     el('site-password-submit').disabled=busy||pending;
   }
@@ -48,6 +50,29 @@ const AppAuth=(()=>{
   function init(){
     for(const node of document.querySelectorAll('.page:not(#page-payroll),#profile-overlay,#edit-modal'))templates.set(node,node.innerHTML);
     initialized=true;showState(access.snapshot());
+    el('site-link-form').addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(busy)return;
+      const email=el('site-link-email').value;
+      const status=el('site-auth-status');
+      busy=true;
+      showState(access.snapshot());
+      try{
+        await access.sendLoginLink(email,new URL('/',window.location.origin).href);
+        status.textContent='받은편지함에서 로그인 링크를 열어주세요.';
+        status.classList.remove('error');
+        status.setAttribute('role','status');
+      }catch(error){
+        status.textContent=error.message||'로그인 링크를 요청하지 못했습니다. 다시 시도해주세요.';
+        status.classList.add('error');
+        status.setAttribute('role','alert');
+      }finally{
+        busy=false;
+        const pending=['checking','loading'].includes(access.snapshot().phase);
+        el('site-link-submit').disabled=pending;
+        el('site-login-submit').disabled=pending;
+      }
+    });
     el('site-login-form').addEventListener('submit',async event=>{
       event.preventDefault();if(busy)return;
       const email=el('site-email').value.trim(),password=el('site-password').value;el('site-password').value='';busy=true;el('site-login-submit').disabled=true;
