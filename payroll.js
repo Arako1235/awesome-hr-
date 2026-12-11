@@ -7,6 +7,7 @@ const PayrollApp=(()=>{
   const state={user:null,allowed:false,loading:true,busy:false,runs:[],month:'',branch:'공릉',search:'',allMonths:false,
     year:'',notice:'',error:false,editor:null,payment:null,audit:null,pending:null,epoch:0};
   const host=()=>document.getElementById('payroll-root');
+  const payrollTeachers=()=>EmploymentCore.forPayroll(data.employmentLoaded?data.teacherRecords:data.teachers,state.month);
   const chosen=()=>state.runs.find(r=>r.branch===state.branch&&r.month.slice(0,7)===state.month);
   const matches=()=>state.runs.filter(r=>r.branch===state.branch&&(state.allMonths||r.month.slice(0,7)===state.month));
   const paid=(run,key)=>(run.payments||[]).filter(p=>p.employee_key===key&&!p.voided).reduce((sum,p)=>sum+p.amount,0);
@@ -83,7 +84,7 @@ const PayrollApp=(()=>{
   }
   function renderEditor(){
     const {entry:e,readonly}=state.editor,select=(v,s)=>v===s?'selected':'';
-    const teacherOptions=data.teachers.filter(t=>t.branch===state.branch).map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+    const teacherOptions=payrollTeachers().filter(t=>t.branch===state.branch).map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
     return `<section class="pr-editor" id="pr-editor" aria-label="직원 급여 상세" aria-busy="${state.busy}"><h3>${readonly?'확정 급여 상세':'직원 급여 작성'}</h3>
       ${state.editor.isNew?`<label>등록된 직원에서 선택<select id="pr-teacher"><option value="">직접 입력</option>${teacherOptions}</select></label><p class="pr-help">기본급은 해당 월 1일의 급여 이력을 참고합니다. 중도 변경·입퇴사는 직접 확인해주세요.</p>`:''}
       <div class="pr-grid">${field('직원 이름','name',e.name,'text','maxlength="100" required')}${field('직분','position',e.position,'text','maxlength="100"')}<label>급여 방식<select data-pr-field="payType" ${readonly?'disabled':''}><option value="monthly" ${select(e.payType,'monthly')}>월급 / 확정 금액</option><option value="hourly" ${select(e.payType,'hourly')}>시급 × 근무시간</option><option value="prorated" ${select(e.payType,'prorated')}>월급 일할계산</option></select></label>${field(e.payType==='hourly'?'시급 (원)':'월급 / 기본 금액 (원)','rate',e.rate,'number','min="0" step="0.000001"')}${e.payType==='hourly'?field('근무시간 (시간)','hours',e.hours,'number','min="0" step="0.01"'):''}${e.payType==='prorated'?field('지급일수','days',e.days,'number','min="0" max="31" step="0.5"')+field('월 기준일수','daysInMonth',e.daysInMonth,'number','min="1" max="31"'):''}${field('기본급 별도 공제율 (%)','baseTaxRate',e.baseTaxRate,'number','min="0" max="100" step="0.000001"')}${field('근태 차감액 (원, 양수)','attendance',e.attendance,'number','min="0" step="0.000001"')}${field('세금·보험 직접 입력액 (원)','deduction',e.deduction,'number','min="0" step="0.000001"')}${field('환급·추가 정산 (원)','refund',e.refund,'number','step="0.000001"')}${field('계산 조정 (원, ±)','adjustment',e.adjustment,'number','step="0.000001"')}<label>최종 금액 원 단위 처리<select data-pr-field="rounding" ${readonly?'disabled':''}><option value="round" ${select(e.rounding,'round')}>반올림</option><option value="floor" ${select(e.rounding,'floor')}>원 미만 버림</option><option value="ceil" ${select(e.rounding,'ceil')}>원 미만 올림</option><option value="none" ${select(e.rounding,'none')}>원본 소수 보존 (확정 전 확인)</option></select></label></div>
@@ -131,7 +132,7 @@ const PayrollApp=(()=>{
       const editor=state.editor,previous=state.runs.find(r=>r.id===editor.runId)||chosen(),run=previous?P.clone(previous):newRun();
       if(run.status!=='draft')throw new Error('확정한 급여는 수정할 수 없습니다.');
       const entry=P.clone(editor.entry);P.calculate(entry);
-      if(editor.isNew)entry.employee_key=P.employeeKey(entry.name,data.teachers,state.branch);
+      if(editor.isNew)entry.employee_key=P.employeeKey(entry.name,payrollTeachers(),state.branch);
       if(editor.isNew)run.entries.push(entry);else run.entries=run.entries.map(e=>e.employee_key===entry.employee_key?entry:e);
       await persist(run,previous);state.editor=null;state.notice='급여를 저장했습니다.';state.error=false;return;
     }
@@ -205,7 +206,7 @@ const PayrollApp=(()=>{
     for(const file of files){
       if(file.size>10*1024*1024)throw new Error('파일은 각각 10MB 이하로 선택해주세요.');
       const wb=X.read(await file.arrayBuffer(),{type:'array',cellFormula:true,cellDates:false});
-      const result=P.importWorkbook(wb,file.name,data.teachers);
+      const result=P.importWorkbook(wb,file.name,data.employmentLoaded?data.teacherRecords:data.teachers);
       for(const run of result.runs){if(runs.some(r=>r.branch===run.branch&&r.month===run.month))throw new Error('같은 지점·월이 여러 파일에 포함되어 있습니다. 파일을 하나씩 선택해주세요.');run.selected=run.month.slice(0,7)<=today().slice(0,7);runs.push(run);}
       warnings.push(...result.warnings);
     }
@@ -261,7 +262,7 @@ const PayrollApp=(()=>{
       if(target.dataset.prImportIndex!==undefined){state.pending.runs[+target.dataset.prImportIndex].selected=target.checked;return;}
       if(target.id==='pr-files'){const files=Array.from(target.files||[]);if(files.length)void withBusy(()=>importFiles(files));return;}
       if(target.id==='pr-teacher'){
-        const t=data.teachers.find(t=>String(t.id)===target.value);if(!t)return;
+        const t=payrollTeachers().find(t=>String(t.id)===target.value);if(!t)return;
         const entry=state.editor.entry,asOf=state.month+'-01',history=(data.salaryHistory[t.name]||[]).filter(h=>h.date<=asOf).sort((a,b)=>b.date.localeCompare(a.date)||Number(b.id)-Number(a.id));
         entry.name=t.name;entry.employee_key='teacher:'+t.id;entry.position=t.position||'';
         const rate=currentSalaryAt(t,asOf);entry.payType=/\[시급\]/.test(history[0]?.reason||'')?'hourly':'monthly';entry.rate=entry.payType==='monthly'&&rate<10000?rate*10000:rate;render();return;
@@ -281,3 +282,4 @@ const PayrollApp=(()=>{
   document.addEventListener('DOMContentLoaded',init);
   return {render,openTeacher,setSession,clearSession};
 })();
+

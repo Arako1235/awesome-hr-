@@ -580,15 +580,30 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 
 <!-- ══ EXITED ══ -->
 <div id="page-exited" class="page">
-  <div class="page-title">퇴사자 관리</div>
-  <div class="page-sub">퇴사 기록을 남기고 패턴을 분석합니다</div>
+  <div class="page-title">퇴사·예정 관리</div>
+  <div class="page-sub">퇴사 예정 등록과 종료된 근무 기록을 관리합니다</div>
+  <div class="card" id="exit-plan-editor" style="scroll-margin-top:130px">
+    <div class="card-title">퇴사 예정 등록</div>
+    <div class="notice" style="margin-bottom:12px">마지막 재직일까지는 재직자로 유지하고 다음 날부터 퇴사자로 분류합니다. 예정일은 수정·취소할 수 있습니다. 계약 만료일만으로는 퇴사 처리하지 않습니다.</div>
+    <div class="form-grid">
+      <div class="g2">
+        <div class="field"><label for="xp-teacher">강사</label><select id="xp-teacher" onchange="fillExitPlan()"><option value="">— 선택 —</option></select></div>
+        <div class="field"><label for="xp-date">마지막 재직일 (퇴사 예정일)</label><input type="date" id="xp-date"></div>
+      </div>
+      <div class="field"><label for="xp-reason">예정 사유</label><select id="xp-reason"><option>계약 만료 후 미갱신</option><option>개인 사정</option><option>타 직장 이직</option><option>학업 복귀</option><option>이사 / 거리 문제</option><option>기타</option></select></div>
+      <div class="field"><label for="xp-note">메모</label><textarea id="xp-note" maxlength="4000" placeholder="합의한 내용이나 인수인계 사항"></textarea></div>
+      <button class="btn btn-green" id="xp-save" onclick="saveExitPlan()">퇴사 예정 저장</button>
+      <div id="xp-message" role="status" aria-live="polite" style="font-size:12px"></div>
+    </div>
+  </div>
+  <div class="card"><div class="card-title">퇴사 예정자</div><div id="exit-plan-list"></div></div>
   <div class="metric-grid">
     <div class="metric"><div class="metric-label">총 퇴사자</div><div class="metric-val mv-purple" id="ex-total">0</div></div>
     <div class="metric"><div class="metric-label">평균 근속</div><div class="metric-val" id="ex-avg">-</div></div>
     <div class="metric"><div class="metric-label">주 퇴사 사유</div><div class="metric-val" style="font-size:14px" id="ex-topreason">-</div></div>
   </div>
   <div class="card">
-    <div class="card-title">퇴사 처리</div>
+    <div class="card-title">즉시 퇴사 처리</div>
     <div class="form-grid">
       <div class="g2">
         <div class="field"><label>강사 선택 (재직자)</label><select id="ex-teacher"><option value="">— 선택 —</option></select></div>
@@ -788,7 +803,8 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 </div><!-- /profile-overlay -->
 
 <script src="withdrawals.js"></script>
-<script src="leave-core.js?v=hire-date-1"></script>
+<script src="leave-core.js?v=planned-exit-1"></script>
+<script src="employment-core.js?v=planned-exit-1"></script>
 <script>
 // ══ SUPABASE CONFIG ══
 const SUPABASE_URL = 'https://rgwezytznkbvwgmfsgex.supabase.co';
@@ -803,7 +819,7 @@ function toSalInt(v){const f=parseFloat(v)||0;return Number.isInteger(f)?f:Math.
 function fmtSal(v){if(!v)return '';return v>=10000?`${+(v/10000).toFixed(1)}만원`:`${v}만원`;}
 
 // ══ DATA (in-memory cache) ══
-function emptyHRData(){return {teachers:[], exited:[], interviews:[], checkins:[],
+function emptyHRData(){return {teachers:[], exited:[], teacherRecords:[], archivedTeachers:[], employmentLoaded:false, interviews:[], checkins:[],
   salaryHistory:{}, growthHistory:{}, bdMemos:[], leaves:[],
   leaveQuota:{}, positions:['부장','팀장','풀타임강사','파트타임강사','풀타임사무','파트타임사무']};}
 let data=emptyHRData();
@@ -982,7 +998,8 @@ function teacherFromDB(r){return {id:r.id, name:r.name, branch:r.branch, positio
   start:r.start_date, end:r.end_date, birth:r.birth, phone:r.phone, memo:r.memo,
   status:r.status||'safe', salary:r.salary||0, baseSalary:r.base_salary||0,
   currentSalary:r.current_salary||0, sort_order:r.sort_order||0,
-  severanceStart:r.severance_start||null};}
+  severanceStart:r.severance_start||null,plannedExitDate:r.planned_exit_date||null,
+  plannedExitReason:r.planned_exit_reason||'',plannedExitNote:r.planned_exit_note||''};}
 function teacherToDB(t){return {name:t.name, branch:t.branch, position:t.position||null,
   start_date:t.start||null, end_date:t.end||null, birth:t.birth||null, phone:t.phone||null,
   memo:t.memo||null, status:t.status||'safe', salary:t.salary||0,
@@ -1007,11 +1024,13 @@ async function loadAll(){
     if(!AppAuth.isCurrent(accessTicket))return;
     const failed=[ts,ex,iv,ci,sh,gh,lv,lq,bm,st].find(result=>result.error);
     if(failed)throw new Error('직원 자료를 불러오지 못했습니다. 다시 로그인하거나 연결 상태를 확인해주세요.');
-    data.teachers = (ts.data||[]).map(teacherFromDB);
-    data.exited   = (ex.data||[]).map(r=>({id:r.id, name:r.name, branch:r.branch, position:r.position,
+    data.teacherRecords = (ts.data||[]).map(teacherFromDB);
+    data.archivedTeachers = (ex.data||[]).map(r=>({id:r.id, name:r.name, branch:r.branch, position:r.position,
       start:r.start_date, end:r.end_date, exitDate:r.exit_date, months:r.months||0,
       reason:r.reason, last:r.last_interview, retro:r.retro, rehire:r.rehire,
       birth:r.birth, phone:r.phone, memo:r.memo, salary:r.salary, baseSalary:r.base_salary, severanceStart:r.severance_start||null}));
+    data.employmentLoaded=true;
+    applyEmploymentPlans();
     data.interviews = (iv.data||[]).map(r=>({id:r.id, teacher:r.teacher_name, type:r.type,
       said:r.said, feedback:r.feedback, promise:r.promise,
       promiseDone:r.promise_done, date:r.interview_date}));
@@ -1062,7 +1081,7 @@ const GROUPS = {
   more:      ['contract','signals','birthday','settings']
 };
 const GROUP_LABELS = {
-  teachers: [['teachers','👥 재직 강사'],['exited','📁 퇴사자'],['onboarding','🚀 온보딩']],
+  teachers: [['teachers','👥 재직 강사'],['exited','📁 퇴사·예정'],['onboarding','🚀 온보딩']],
   records:  [['interview','💬 면담'],['checkin','✅ 체크인'],['leave','📅 연차'],['retention','📈 퇴원율']],
   more:     [['contract','📋 계약 일정'],['signals','⚠️ 이탈 신호 가이드'],['birthday','🎂 생일'],['settings','⚙️ 설정']]
 };
@@ -1230,13 +1249,14 @@ function scL(t){return{danger:'위험',warn:'주의',safe:'안정'}[sc(t)]}
 function bdD(b){if(!b)return 999;const n=new Date();n.setHours(0,0,0,0);const d=parseDate(b);if(!d)return 999;const nx=new Date(n.getFullYear(),d.getMonth(),d.getDate());if(nx<n)nx.setFullYear(n.getFullYear()+1);return Math.round((nx-n)/864e5)}
 function bdAge(b){if(!b)return'-';const n=new Date(),d=parseDate(b);if(!d)return'-';let a=n.getFullYear()-d.getFullYear();if(n.getMonth()<d.getMonth()||(n.getMonth()===d.getMonth()&&n.getDate()<d.getDate()))a--;return a}
 function leaveSummary(name,asOf=LeaveCore.today()){
-  return LeaveCore.summary(data.teachers.find(t=>t.name===name),data.leaves,asOf);
+  return LeaveCore.summary(data.teachers.find(t=>t.name===name)||data.exited.find(t=>t.name===name),data.leaves,asOf);
 }
 function pendingPromises(){return data.interviews.filter(i=>i.promise&&i.promise.trim()&&!i.promiseDone).length}
 
 // ══ RENDER ══
 function render(){
   if(!AppAuth.isAuthorized())return;
+  applyEmploymentPlans();
   if(currentSubPage==='payroll'&&typeof PayrollApp!=='undefined')PayrollApp.render();
   renderDash();renderTeachers();renderInterviewLog();renderCheckin();renderContract();
   renderSignals();renderBirthday();renderLeave();renderExited();renderRetention();populateSels();renderPositionList();
@@ -1287,6 +1307,7 @@ function renderDash(){
     <div class="t-sub">${t.start?'입사 '+moIn(t.start)+'개월':''} ${t.end&&t.branch!=='potential'?'· 만료 '+(dU(t.end)>0?'D-'+dU(t.end):'만료됨'):''}</div></div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
       <span class="badge b-${sc(t)}">${scL(t)}</span>
+      ${t.plannedExitDate?`<span class="badge b-warn">${candidateEscape(t.plannedExitDate)} 퇴사 예정</span>`:''}
       ${isSeveranceActive(t)?`<span style="font-size:10px;background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:8px;font-weight:600;white-space:nowrap;">💼 퇴직금 추정</span>`:''}
     </div></div>`).join(''):'<div class="empty">재직 강사 없음</div>';
   // Potential 섹션
@@ -1381,6 +1402,7 @@ function tCard(t){
       ${salary?`<span>· ${fmtSal(salary)}</span>`:''}
       ${t.birth?`<span>· 🎂${(function(){const d=parseDate(t.birth);return d?(d.getMonth()+1)+'월 '+d.getDate()+'일':''})()}</span>`:''}
     </div>`:''}
+    ${t.plannedExitDate?`<div style="margin:4px 0 0 44px;font-size:11px;color:var(--amber-text)">퇴사 예정 · 마지막 재직일 ${candidateEscape(t.plannedExitDate)}</div>`:''}
     ${t.memo?`<div style="margin:4px 0 0 44px;font-size:11px;color:var(--amber-text)">${t.memo}</div>`:''}
     <!-- 하단: 버튼 -->
     <div style="display:flex;gap:6px;margin:8px 0 0 44px">
@@ -1585,7 +1607,7 @@ function renderLeave(){
         <div><button type="button" class="t-name" data-leave-teacher-index="${index}" aria-expanded="${expanded}" aria-controls="lv-teacher-history-${index}" style="background:none;border:0;padding:4px 0;color:var(--green-text);font:inherit;font-weight:600;cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:3px">${candidateEscape(t.name)} <span style="font-size:11px;font-weight:400">${expanded?'▴ 닫기':'▾ 사용 이력'}</span></button><div class="t-sub">${candidateEscape(t.branch)}</div></div></div>
         <div style="text-align:right">${r===null?'<strong>입사일·지점 확인 필요</strong>':`<span style="font-size:15px;font-weight:600">${r}</span><span style="font-size:11px;color:var(--text2)">일 잔여</span><div style="font-size:11px;color:var(--text2)">발생 ${q}일 · 사용·예정 ${u}일</div>`}</div>
       </div>
-      <div style="font-size:11px;color:var(--text2);line-height:1.7;margin-bottom:6px">${candidateEscape(ent.policy||'계산 보류')} · 입사 ${candidateEscape(t.start||'미등록')}${r===null?'':`<br>산정 기간 ${ent.periodStart} ~ ${ent.periodEnd}<br>다음 발생 ${ent.nextDate} · ${ent.status==='annual'?'새 산정 기간':'해당 산정 기간'} ${ent.nextQuota}일`}</div>
+      <div style="font-size:11px;color:var(--text2);line-height:1.7;margin-bottom:6px">${candidateEscape(ent.policy||'계산 보류')} · 입사 ${candidateEscape(t.start||'미등록')}${r===null?'':`<br>산정 기간 ${ent.periodStart} ~ ${ent.periodEnd}${ent.nextDate?`<br>다음 발생 ${ent.nextDate} · ${ent.status==='annual'?'새 산정 기간':'해당 산정 기간'} ${ent.nextQuota}일`:''}${ent.plannedExitDate?`<br>퇴사 예정 ${ent.plannedExitDate} · 이후 연차 발생 없음`:''}`}</div>
       <div class="risk-track"><div class="risk-fill ${r<=0?'rf-red':r<=3?'rf-amber':'rf-green'}" style="width:${p}%"></div></div>
       <div id="lv-teacher-history-${index}" ${expanded?'':'hidden'} style="margin-top:12px;padding:12px;background:var(--bg2);border-radius:var(--radius)">${expanded?renderTeacherLeaveHistory(t.name):''}</div>
     </div>`;}).join('');
@@ -1608,12 +1630,96 @@ function renderLeave(){
 }
 
 function refreshLeaveDate(){
-  if(typeof AppAuth!=='undefined'&&AppAuth.isAuthorized()&&leaveRenderedDay!==LeaveCore.today())renderLeave();
+  if(typeof AppAuth!=='undefined'&&AppAuth.isAuthorized()&&leaveRenderedDay!==LeaveCore.today()){
+    if(data.employmentLoaded&&applyEmploymentPlans()){
+      const profileOpen=document.getElementById('profile-overlay')?.classList.contains('open');
+      render();if(profileOpen&&currentProfileTeacher)openProfile(currentProfileTeacher);
+    }
+    else renderLeave();
+  }
 }
 window.setInterval(refreshLeaveDate,60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLeaveDate();});
 
+function applyEmploymentPlans(){
+  if(!data.employmentLoaded)return false;
+  const projected=EmploymentCore.project(data.teacherRecords,data.archivedTeachers);
+  const changed=data.teachers.map(t=>String(t.id)).join(',')!==projected.teachers.map(t=>String(t.id)).join(',');
+  data.teachers=projected.teachers;data.exited=projected.exited;
+  return changed;
+}
+function plannedExitBalance(t){
+  const balance=LeaveCore.summary(t,data.leaves);
+  if(balance.remaining===null)return '<div class="notice">연차 산정을 위한 입사일 확인이 필요합니다.</div>';
+  return `<div class="notice" style="margin:10px 0"><strong>최종 연차 잔여 ${balance.remaining}일 · 정산 확인 전</strong><br>발생 ${balance.quota}일 − 사용·예정 ${balance.used}일<br>산정 기간 ${balance.periodStart} ~ ${balance.periodEnd}<br>월 개근·연간 출근율 요건 충족 가정. 미사용수당과 지급 완료 여부는 별도 확인해주세요.</div>`;
+}
+function openPlannedExitProfile(id){
+  const t=data.teacherRecords.find(t=>String(t.id)===String(id));if(t)openProfile(t.name);
+}
+function plannedExitRecord(t){
+  return `<div class="log-item"><div class="log-header"><strong>${candidateEscape(t.name)} · ${candidateEscape(t.branch)}</strong><span class="badge b-ex">${t.exitDate}부터 퇴사</span></div><div class="log-detail">마지막 재직일 ${candidateEscape(t.plannedExitDate)} · 사유 ${candidateEscape(t.reason)}${t.plannedExitNote?'<br>'+candidateEscape(t.plannedExitNote):''}</div>${plannedExitBalance(t)}<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn btn-sm" onclick="openPlannedExitProfile(${t.sourceTeacherId})">상세</button><button class="btn btn-sm" onclick="editExitPlan(${t.sourceTeacherId})">예정 수정</button><button class="btn btn-sm" onclick="cancelExitPlan(${t.sourceTeacherId})">예정 취소·재직 복귀</button></div></div>`;
+}
+function renderExitPlans(){
+  const records=(data.teacherRecords||data.teachers).filter(t=>t.branch!=='potential');
+  const select=document.getElementById('xp-teacher'),selected=select.value;
+  select.innerHTML='<option value="">— 선택 —</option>'+records.map(t=>`<option value="${t.id}">${candidateEscape(t.name)} (${candidateEscape(t.branch)})${EmploymentCore.isEnded(t)?' · 종료':''}</option>`).join('');
+  select.value=selected;
+  const pending=records.filter(t=>t.plannedExitDate&&!EmploymentCore.isEnded(t)).sort((a,b)=>a.plannedExitDate.localeCompare(b.plannedExitDate));
+  document.getElementById('exit-plan-list').innerHTML=pending.length?pending.map(t=>`<div class="log-item"><div class="log-header"><strong>${candidateEscape(t.name)} · ${candidateEscape(t.branch)}</strong><span class="badge b-warn">${t.plannedExitDate}까지 재직</span></div><div class="log-detail">${candidateEscape(t.plannedExitReason||'사유 미등록')}${t.plannedExitNote?'<br>'+candidateEscape(t.plannedExitNote):''}<br>${EmploymentCore.nextDay(t.plannedExitDate)}부터 퇴사자 분류</div><div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="editExitPlan(${t.id})">예정 수정</button><button class="btn btn-sm" onclick="cancelExitPlan(${t.id})">예정 취소</button></div></div>`).join(''):'<div class="empty">등록된 퇴사 예정이 없습니다.</div>';
+}
+function fillExitPlan(){
+  const id=document.getElementById('xp-teacher').value,t=(data.teacherRecords||data.teachers).find(t=>String(t.id)===id);
+  document.getElementById('xp-date').value=t?.plannedExitDate||t?.end||'';
+  const reason=document.getElementById('xp-reason'),value=t?.plannedExitReason||'계약 만료 후 미갱신';
+  if(![...reason.options].some(option=>option.value===value)){const option=document.createElement('option');option.value=value;option.textContent=value;reason.appendChild(option);}
+  reason.value=value;
+  document.getElementById('xp-note').value=t?.plannedExitNote||'';
+  document.getElementById('xp-message').textContent='';
+}
+function editExitPlan(id){
+  document.getElementById('profile-overlay').classList.remove('open');
+  go('exited');
+  document.getElementById('xp-teacher').value=String(id);fillExitPlan();
+  document.getElementById('exit-plan-editor').scrollIntoView({block:'start'});
+  document.getElementById('xp-date').focus({preventScroll:true});
+}
+let exitPlanBusy=false;
+async function persistExitPlan(t,values){
+  let query=sb.from('teachers').update(values).eq('id',t.id);
+  query=t.plannedExitDate?query.eq('planned_exit_date',t.plannedExitDate):query.is('planned_exit_date',null);
+  const result=await query.select('id,planned_exit_date').single();
+  if(result.error)throw result.error;
+  if(!result.data)throw new Error('예정 정보가 변경되었습니다. 새로고침 후 다시 시도해주세요.');
+}
+async function saveExitPlan(){
+  if(exitPlanBusy)return;
+  const id=document.getElementById('xp-teacher').value,t=(data.teacherRecords||data.teachers).find(t=>String(t.id)===id);
+  const date=document.getElementById('xp-date').value,message=document.getElementById('xp-message');
+  const invalid=EmploymentCore.validate(t,date);if(invalid){message.textContent=invalid;return;}
+  const reason=document.getElementById('xp-reason').value,note=document.getElementById('xp-note').value.trim();
+  if(note.length>4000){message.textContent='메모는 4,000자 이내로 입력해주세요.';return;}
+  exitPlanBusy=true;document.getElementById('xp-save').disabled=true;
+  try{
+    await persistExitPlan(t,{planned_exit_date:date,planned_exit_reason:reason,planned_exit_note:note||null});
+    await loadAll();render();
+    message.textContent=`${t.name} · ${date}까지 재직, ${EmploymentCore.nextDay(date)}부터 퇴사로 저장했습니다.`;
+  }catch(error){message.textContent='저장 실패: '+error.message;}
+  finally{exitPlanBusy=false;document.getElementById('xp-save').disabled=false;}
+}
+async function cancelExitPlan(id){
+  if(exitPlanBusy)return;
+  const t=data.teacherRecords.find(t=>String(t.id)===String(id));if(!t?.plannedExitDate)return;
+  exitPlanBusy=true;
+  try{
+    await persistExitPlan(t,{planned_exit_date:null,planned_exit_reason:null,planned_exit_note:null});
+    await loadAll();render();fillExitPlan();
+    document.getElementById('xp-message').textContent=t.name+' 선생님의 퇴사 예정을 취소했습니다.';
+  }catch(error){document.getElementById('xp-message').textContent='취소 실패: '+error.message;}
+  finally{exitPlanBusy=false;}
+}
+
 function renderExited(){
+  renderExitPlans();
   const ex=data.exited;
   document.getElementById('ex-total').textContent=ex.length;
   if(ex.length){
@@ -1639,7 +1745,7 @@ function renderExited(){
     document.getElementById('ex-pattern').innerHTML='<div class="empty">퇴사자 데이터가 쌓이면 패턴이 보입니다</div>';
   }
   const reasonOpts=['번아웃 / 체력 한계','수업 부담','개인 사정','타 직장 이직','계약 만료 후 미갱신','학업 복귀','결혼 / 육아','이사 / 거리 문제','급여 불만','기타'];
-  document.getElementById('ex-list').innerHTML=ex.length?[...ex].reverse().map(e=>`
+  document.getElementById('ex-list').innerHTML=ex.length?[...ex].reverse().map(e=>e.sourceTeacherId?plannedExitRecord(e):`
     <div class="log-item">
       <div class="log-header">
         <div style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="openProfile('${e.name}')"><div class="av av-ex">${ini(e.name)}</div>
@@ -1813,6 +1919,8 @@ function renderInnerInfo(name){
         <div>${lbl('현재 급여')}${val(fmtSal(currentSalaryAt(t)))}</div>
       </div>
       <div>${lbl('메모')}${val(t.memo,'없음')}</div>
+      ${!isEx&&t.branch!=='potential'?`<div class="notice" style="margin-bottom:12px">${t.plannedExitDate?`퇴사 예정 · 마지막 재직일 ${candidateEscape(t.plannedExitDate)} · ${candidateEscape(t.plannedExitReason)}`:'퇴사 예정 미등록'} <button class="btn btn-sm" onclick="editExitPlan(${t.id})">${t.plannedExitDate?'예정 수정':'퇴사 예정 등록'}</button></div>`:''}
+      ${t.sourceTeacherId?plannedExitBalance(t):''}
       ${isEx?`
       <div style="background:var(--bg3);border-radius:10px;padding:12px 14px;margin-top:4px;">
         <div style="font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px">퇴사 정보</div>
@@ -1822,8 +1930,9 @@ function renderInnerInfo(name){
         </div>
         <div class="g2">
           <div>${lbl('퇴사 사유')}${val(t.reason)}</div>
-          <div>${lbl('재고용')}${val(t.rehire==='yes'?'✅ 가능':t.rehire==='maybe'?'🔶 경우에 따라':'❌ 불가')}</div>
+          <div>${lbl('재고용')}${val(t.rehire==='yes'?'✅ 가능':t.rehire==='maybe'?'🔶 경우에 따라':t.rehire==='no'?'❌ 불가':'미등록')}</div>
         </div>
+        ${t.sourceTeacherId?`<div>${lbl('마지막 재직일')}${val(t.plannedExitDate)}</div>${t.plannedExitNote?`<div>${lbl('퇴사 예정 메모')}${val(candidateEscape(t.plannedExitNote))}</div>`:''}`:''}
         ${t.last?`<div>${lbl('마지막 면담')}${val(t.last)}</div>`:''}
         ${t.retro?`<div>${lbl('원장 회고')}${val(t.retro)}</div>`:''}
       </div>`:''}
@@ -1896,6 +2005,7 @@ async function saveInfoEdit(name){
     birth:el('ie-birth').value||null, phone:el('ie-phone').value||null, memo:el('ie-memo').value||null,
     base_salary:baseSal||null, salary:baseSal||null,
     severance_start:el('ie-severanceStart').value||null};
+  if(t.plannedExitDate){const invalid=EmploymentCore.validate({...t,start:upd.start_date,branch:upd.branch},t.plannedExitDate);if(invalid){alert(invalid);return;}}
   const {error}=await sb.from('teachers').update(upd).eq('id',t.id);
   if(error){alert('저장 실패: '+error.message);return}
   await loadAll();render();
@@ -2091,8 +2201,10 @@ async function processExit(){
   if(!name){alert('강사를 선택해주세요');return}
   const t=data.teachers.find(t=>t.name===name);
   if(!t){alert('재직 강사가 아닙니다');return}
+  const exitDate=document.getElementById('ex-date').value||LeaveCore.today();
+  if(LeaveCore.day(exitDate)===null){alert('퇴사일을 확인해주세요.');return;}
+  if(exitDate>LeaveCore.today()){alert('미래 날짜는 위의 퇴사 예정 등록을 이용해주세요.');return;}
   if(!confirm(`${name} 강사를 퇴사 처리할까요?`))return;
-  const exitDate=document.getElementById('ex-date').value||new Date().toISOString().split('T')[0];
   const exRow={name:t.name, branch:t.branch, position:t.position,
     start_date:t.start||null, end_date:t.end||null, exit_date:exitDate,
     months:moIn(t.start||exitDate),
@@ -2174,6 +2286,8 @@ async function saveLeave(){
   const teacher=document.getElementById('lv-teacher').value;
   const date=document.getElementById('lv-date').value;
   if(!teacher||!date){alert('강사와 날짜를 선택해주세요');return}
+  const t=data.teachers.find(t=>t.name===teacher);
+  if(t?.plannedExitDate&&date>t.plannedExitDate){alert('마지막 재직일 이후에는 연차를 기록할 수 없습니다.');return;}
   const days=parseFloat(document.getElementById('lv-days').value);
   const balance=leaveSummary(teacher,date),remain=balance.remaining;
   if(remain===null){alert('입사일과 지점을 확인한 뒤 기록해주세요.');return;}
@@ -2395,8 +2509,8 @@ async function deleteBaseSalary(teacherName){
   if(!confirm('초봉 기록을 삭제(0으로 초기화)할까요?'))return;
   const teacher=data.teachers.find(t=>t.name===teacherName)||data.exited.find(e=>e.name===teacherName);
   if(!teacher){alert('강사를 찾을 수 없어요.');return;}
-  const tbl=data.teachers.find(t=>t.name===teacherName)?'teachers':'exited_teachers';
-  const {error}=await sb.from(tbl).update({base_salary:0,salary:0}).eq('id',teacher.id);
+  const storage=EmploymentCore.storage(teacher,!!data.teachers.find(t=>t.name===teacherName));
+  const {error}=await sb.from(storage.table).update({base_salary:0,salary:0}).eq('id',storage.id);
   if(error){alert('삭제 실패: '+error.message);return;}
   await loadAll();renderProfile(teacherName);
 }
@@ -2417,6 +2531,7 @@ function toggleExitedEdit(id){
 async function saveExitedEdit(id){
   const e=data.exited.find(e=>String(e.id)===String(id));
   if(!e){alert('기록을 찾을 수 없어요.');return;}
+  if(e.sourceTeacherId){editExitPlan(e.sourceTeacherId);return;}
   const g=sfx=>document.getElementById('ee-'+sfx+'-'+id);
   const exitDate=g('exit').value||e.exitDate;
   const startDate=g('start').value||e.start;
@@ -2432,6 +2547,7 @@ async function saveExitedEdit(id){
 }
 
 async function deleteExited(id,name){
+  if(data.exited.some(t=>String(t.id)===String(id)&&t.sourceTeacherId)){alert('퇴사 예정 기록은 예정 수정·취소로 관리해주세요.');return;}
   if(!confirm(`${name} 강사의 퇴사 기록을 삭제할까요? 되돌릴 수 없어요.`))return;
   const {error}=await sb.from('exited_teachers').delete().eq('id',id);
   if(error){alert('삭제 실패: '+error.message);return;}
@@ -2447,8 +2563,8 @@ async function saveEdit(){
     const newBase=toSalInt(v('em-base-amount').value);
     const teacher=data.teachers.find(t=>t.name===_editCtx.teacherName)||data.exited.find(e=>e.name===_editCtx.teacherName);
     if(!teacher){alert('강사를 찾을 수 없어요.');return;}
-    const tbl=data.teachers.find(t=>t.name===_editCtx.teacherName)?'teachers':'exited_teachers';
-    const {error}=await sb.from(tbl).update({base_salary:newBase}).eq('id',teacher.id);
+    const storage=EmploymentCore.storage(teacher,!!data.teachers.find(t=>t.name===_editCtx.teacherName));
+    const {error}=await sb.from(storage.table).update({base_salary:newBase}).eq('id',storage.id);
     if(error){alert('저장 오류: '+error.message);return;}
     closeEditModal();await loadAll();renderProfile(_editCtx.teacherName);return;
   } else if(section==='salary'){
@@ -2467,6 +2583,8 @@ async function saveEdit(){
     table='checkins';
     ud={date:v('em-date').value,stage:v('em-stage').value,score:parseInt(v('em-score').value)||null,hard:v('em-hard').value||null,need:v('em-need').value||null};
   } else if(section==='leave'){
+    const teacher=data.teachers.find(t=>t.name===record.teacher)||data.exited.find(t=>t.name===record.teacher);
+    if(teacher?.plannedExitDate&&v('em-leave-date').value>teacher.plannedExitDate){alert('마지막 재직일 이후에는 연차를 기록할 수 없습니다.');return;}
     table='leaves';
     ud={leave_date:v('em-leave-date').value,days:parseFloat(v('em-leave-days').value),reason:v('em-leave-reason').value,salary_deducted:v('em-leave-deduct').value==='yes',memo:v('em-leave-memo').value||null};
   }

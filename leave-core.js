@@ -24,7 +24,7 @@
   }
   function annualDays(years){return Math.min(25,15+Math.floor((years-1)/2));}
   function policy(branch){return branch==='공릉'?'법정 연차':branch==='중계'?'복지 휴가':null;}
-  function entitlement(teacher,asOf=today()){
+  function accruedEntitlement(teacher,asOf=today()){
     const start=teacher?.start??teacher?.start_date,begin=day(start),at=day(asOf),label=policy(teacher?.branch);
     if(begin===null||at===null||!label)return {status:'review',quota:null,policy:label,reason:'입사일·지점 확인 필요'};
     if(at<begin)return {status:'pending',quota:0,policy:label,start,periodStart:start,periodEnd:iso(anniversary(start,12)-1),nextDate:iso(anniversary(start,1)),nextQuota:1,years:0};
@@ -40,6 +40,17 @@
     const next=anniversary(start,(years+1)*12);
     return {status:'annual',quota:annualDays(years),policy:label,start,years,
       periodStart:iso(anniversary(start,years*12)),periodEnd:iso(next-1),nextDate:iso(next),nextQuota:annualDays(years+1)};
+  }
+  function entitlement(teacher,asOf=today()){
+    const last=teacher?.plannedExitDate??teacher?.planned_exit_date;
+    if(!last)return accruedEntitlement(teacher,asOf);
+    const start=teacher?.start??teacher?.start_date;
+    if(day(last)===null||day(start)===null||last<start)return {status:'review',quota:null,reason:'퇴사 예정일 확인 필요'};
+    const capped=asOf>last?last:asOf,ent=accruedEntitlement(teacher,capped);
+    if(ent.status==='review')return ent;
+    const next=ent.nextDate&&ent.nextDate<=last;
+    return {...ent,calculatedAsOf:capped,plannedExitDate:last,ended:asOf>last,
+      periodEnd:ent.periodEnd>last?last:ent.periodEnd,nextDate:next?ent.nextDate:null,nextQuota:next?ent.nextQuota:null};
   }
   function inPeriod(record,ent){
     const date=record?.date??record?.leave_date;
