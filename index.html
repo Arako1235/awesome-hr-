@@ -524,10 +524,11 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 <!-- ══ LEAVE ══ -->
 <div id="page-leave" class="page">
   <div class="page-title">연차 관리</div>
-  <div class="page-sub">강사별 연차 현황</div>
+  <div class="page-sub">입사일 기준 자동 계산 · <span id="lv-asof"></span> 기준</div>
+  <div class="notice" style="margin-bottom:14px">공릉은 법정 연차, 중계는 같은 기준의 복지 휴가를 적용합니다. 월 개근·연간 출근율 80% 이상 충족을 가정한 발생 일수입니다. 사용·예정 일수는 표시된 산정 기간으로 집계합니다.</div>
   <div class="metric-grid">
     <div class="metric"><div class="metric-label">총 강사</div><div class="metric-val" id="lv-total">0</div></div>
-    <div class="metric"><div class="metric-label">잔여 0일</div><div class="metric-val mv-danger" id="lv-zero">0</div></div>
+    <div class="metric"><div class="metric-label">잔여 0일 이하</div><div class="metric-val mv-danger" id="lv-zero">0</div></div>
     <div class="metric"><div class="metric-label">이달 사용</div><div class="metric-val mv-warn" id="lv-thismonth">0</div></div>
   </div>
   <div class="card"><div class="card-title">강사별 현황</div><div id="lv-list"></div></div>
@@ -551,11 +552,11 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
   </div>
   <div class="card" style="padding:0">
     <button onclick="toggleQuotaSection()" style="width:100%;padding:14px 18px;background:transparent;border:none;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-family:inherit;font-size:11px;font-weight:600;color:var(--text3);letter-spacing:.07em;text-transform:uppercase">
-      <span>총량 설정</span>
+      <span>자동 계산 기준</span>
       <span id="quota-chevron" style="color:var(--text3);font-size:14px;transition:transform .2s">▼</span>
     </button>
     <div id="quota-body" style="display:none;padding:0 18px 18px;border-top:0.5px solid var(--border)">
-      <div class="notice" style="margin-top:12px">근로기준법: 1년 미만 월 1일 / 1년 이상 15일</div>
+      <div class="notice" style="margin-top:12px">1년 미만은 1개월 개근마다 1일(최대 11일), 만 1·2년은 15일, 만 3·4년은 16일로 이후 2년마다 1일 가산합니다(최대 25일). 입사일 수정 시 다시 계산되며, 다음 발생일에도 자동 갱신됩니다. 이전 산정 기간의 미사용 휴가·수당 정산은 별도 확인이 필요합니다.</div>
       <div id="lv-quota-list"></div>
     </div>
   </div>
@@ -787,6 +788,7 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 </div><!-- /profile-overlay -->
 
 <script src="withdrawals.js"></script>
+<script src="leave-core.js?v=hire-date-1"></script>
 <script>
 // ══ SUPABASE CONFIG ══
 const SUPABASE_URL = 'https://rgwezytznkbvwgmfsgex.supabase.co';
@@ -1227,8 +1229,9 @@ function renderSeveranceInfo(t){
 function scL(t){return{danger:'위험',warn:'주의',safe:'안정'}[sc(t)]}
 function bdD(b){if(!b)return 999;const n=new Date();n.setHours(0,0,0,0);const d=parseDate(b);if(!d)return 999;const nx=new Date(n.getFullYear(),d.getMonth(),d.getDate());if(nx<n)nx.setFullYear(n.getFullYear()+1);return Math.round((nx-n)/864e5)}
 function bdAge(b){if(!b)return'-';const n=new Date(),d=parseDate(b);if(!d)return'-';let a=n.getFullYear()-d.getFullYear();if(n.getMonth()<d.getMonth()||(n.getMonth()===d.getMonth()&&n.getDate()<d.getDate()))a--;return a}
-function getQ(n){return data.leaveQuota[n]||15}
-function getU(n){const y=new Date().getFullYear();return data.leaves.filter(l=>l.teacher===n&&parseDate(l.date)?.getFullYear()===y).reduce((s,l)=>s+parseFloat(l.days),0)}
+function leaveSummary(name,asOf=LeaveCore.today()){
+  return LeaveCore.summary(data.teachers.find(t=>t.name===name),data.leaves,asOf);
+}
 function pendingPromises(){return data.interviews.filter(i=>i.promise&&i.promise.trim()&&!i.promiseDone).length}
 
 // ══ RENDER ══
@@ -1528,7 +1531,8 @@ function renderBirthday(){
 }
 
 let leaveHistoryTeacher=null;
-let leaveHistoryYear=String(new Date().getFullYear());
+let leaveHistoryYear='period';
+let leaveRenderedDay='';
 
 function renderLeaveRecords(records){
   return records.length?[...records].sort((a,b)=>new Date(b.date)-new Date(a.date)).map(l=>`
@@ -1544,39 +1548,44 @@ function renderLeaveRecords(records){
 
 function renderTeacherLeaveHistory(name){
   const records=data.leaves.filter(l=>l.teacher===name);
-  const currentYear=String(new Date().getFullYear());
+  const ent=leaveSummary(name),currentYear=LeaveCore.today().slice(0,4);
   const years=[...new Set([currentYear,...records.map(l=>String(l.date||'').slice(0,4)).filter(y=>/^\d{4}$/.test(y))])].sort((a,b)=>Number(b)-Number(a));
-  const filtered=records.filter(l=>leaveHistoryYear==='all'||String(l.date||'').slice(0,4)===leaveHistoryYear);
+  const filtered=records.filter(l=>leaveHistoryYear==='period'?LeaveCore.inPeriod(l,ent):leaveHistoryYear==='all'||String(l.date||'').slice(0,4)===leaveHistoryYear);
   const total=filtered.reduce((sum,l)=>sum+(parseFloat(l.days)||0),0);
   return `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
     <strong style="font-size:13px">${candidateEscape(name)} · 연차 사용 이력</strong>
     <label style="display:flex;align-items:center;gap:6px;font-size:12px">기간
       <select id="lv-teacher-history-year" aria-label="연차 이력 기간" style="width:auto;padding:5px 8px">
+        <option value="period" ${leaveHistoryYear==='period'?'selected':''}>현재 산정 기간</option>
         ${years.map(year=>`<option value="${year}" ${leaveHistoryYear===year?'selected':''}>${year}년</option>`).join('')}
         <option value="all" ${leaveHistoryYear==='all'?'selected':''}>전체 기간</option>
       </select>
     </label>
   </div>
-  <div style="font-size:12px;color:var(--text2);margin-bottom:10px">${leaveHistoryYear==='all'?'전체 기간':leaveHistoryYear+'년'} · ${filtered.length}건 · 총 ${total}일 사용 · 최근 날짜순</div>
+  <div style="font-size:12px;color:var(--text2);margin-bottom:10px">${leaveHistoryYear==='period'?'현재 산정 기간':leaveHistoryYear==='all'?'전체 기간':leaveHistoryYear+'년'} · ${filtered.length}건 · 총 ${total}일 사용·예정 · 최근 날짜순</div>
   ${renderLeaveRecords(filtered)}`;
 }
 
 function renderLeave(){
-  const ts=data.teachers,n=new Date();
+  const ts=data.teachers,today=LeaveCore.today();
+  leaveRenderedDay=today;
+  document.getElementById('lv-asof').textContent=today;
   const activeTs=ts.filter(t=>t.branch!=='potential');
+  const summaries=new Map(activeTs.map(t=>[t.name,LeaveCore.summary(t,data.leaves,today)]));
   document.getElementById('lv-total').textContent=activeTs.length;
-  document.getElementById('lv-zero').textContent=activeTs.filter(t=>getQ(t.name)-getU(t.name)<=0).length;
-  document.getElementById('lv-thismonth').textContent=data.leaves.filter(l=>{const d=new Date(l.date);return d.getFullYear()===n.getFullYear()&&d.getMonth()===n.getMonth()}).reduce((s,l)=>s+parseFloat(l.days),0);
-  const sortedTs=[...activeTs].sort((a,b)=>getU(b.name)-getU(a.name));
+  document.getElementById('lv-zero').textContent=activeTs.filter(t=>{const r=summaries.get(t.name).remaining;return r!==null&&r<=0;}).length;
+  document.getElementById('lv-thismonth').textContent=data.leaves.filter(l=>activeTs.some(t=>t.name===l.teacher)&&String(l.date).slice(0,7)===today.slice(0,7)&&l.date<=today).reduce((s,l)=>s+parseFloat(l.days),0);
+  const sortedTs=[...activeTs].sort((a,b)=>summaries.get(b.name).used-summaries.get(a.name).used);
   document.getElementById('lv-list').innerHTML=sortedTs.map((t,index)=>{
-    const q=getQ(t.name),u=getU(t.name),r=q-u,p=q>0?Math.min(u/q*100,100):0;
+    const ent=summaries.get(t.name),q=ent.quota,u=ent.used,r=ent.remaining,p=q>0?Math.min(u/q*100,100):0;
     const expanded=leaveHistoryTeacher===t.name;
     return `<div style="padding:12px 0;border-bottom:0.5px solid var(--border)">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
         <div style="display:flex;align-items:center;gap:8px"><div class="av av-safe" style="width:30px;height:30px;font-size:11px">${ini(t.name)}</div>
         <div><button type="button" class="t-name" data-leave-teacher-index="${index}" aria-expanded="${expanded}" aria-controls="lv-teacher-history-${index}" style="background:none;border:0;padding:4px 0;color:var(--green-text);font:inherit;font-weight:600;cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:3px">${candidateEscape(t.name)} <span style="font-size:11px;font-weight:400">${expanded?'▴ 닫기':'▾ 사용 이력'}</span></button><div class="t-sub">${candidateEscape(t.branch)}</div></div></div>
-        <div style="text-align:right"><span style="font-size:15px;font-weight:600">${r}</span><span style="font-size:11px;color:var(--text2)">일 잔여 (${u}/${q})</span></div>
+        <div style="text-align:right">${r===null?'<strong>입사일·지점 확인 필요</strong>':`<span style="font-size:15px;font-weight:600">${r}</span><span style="font-size:11px;color:var(--text2)">일 잔여</span><div style="font-size:11px;color:var(--text2)">발생 ${q}일 · 사용·예정 ${u}일</div>`}</div>
       </div>
+      <div style="font-size:11px;color:var(--text2);line-height:1.7;margin-bottom:6px">${candidateEscape(ent.policy||'계산 보류')} · 입사 ${candidateEscape(t.start||'미등록')}${r===null?'':`<br>산정 기간 ${ent.periodStart} ~ ${ent.periodEnd}<br>다음 발생 ${ent.nextDate} · ${ent.status==='annual'?'새 산정 기간':'해당 산정 기간'} ${ent.nextQuota}일`}</div>
       <div class="risk-track"><div class="risk-fill ${r<=0?'rf-red':r<=3?'rf-amber':'rf-green'}" style="width:${p}%"></div></div>
       <div id="lv-teacher-history-${index}" ${expanded?'':'hidden'} style="margin-top:12px;padding:12px;background:var(--bg2);border-radius:var(--radius)">${expanded?renderTeacherLeaveHistory(t.name):''}</div>
     </div>`;}).join('');
@@ -1584,18 +1593,25 @@ function renderLeave(){
     button.onclick=()=>{
       const name=sortedTs[Number(button.dataset.leaveTeacherIndex)].name;
       leaveHistoryTeacher=leaveHistoryTeacher===name?null:name;
-      leaveHistoryYear=String(new Date().getFullYear());
+      leaveHistoryYear='period';
       renderLeave();
       document.querySelector('[data-leave-teacher-index="'+button.dataset.leaveTeacherIndex+'"]')?.focus({preventScroll:true});
     };
   });
   const yearSelect=document.getElementById('lv-teacher-history-year');
   if(yearSelect)yearSelect.onchange=()=>{leaveHistoryYear=yearSelect.value;renderLeave();document.getElementById('lv-teacher-history-year')?.focus({preventScroll:true});};
-  document.getElementById('lv-quota-list').innerHTML=activeTs.map(t=>`
-    <div class="toggle-row"><div class="toggle-label">${t.name} <span style="font-size:11px;color:var(--text3)">${t.branch}</span></div>
-    <div style="display:flex;align-items:center;gap:6px"><input type="number" min="1" max="30" value="${getQ(t.name)}" style="width:58px;text-align:center;padding:4px 6px;font-size:13px" onchange="updateQuota('${t.name}',this.value)"><span style="font-size:12px;color:var(--text2)">일</span></div></div>`).join('');
+  document.getElementById('lv-quota-list').innerHTML=activeTs.map(t=>{
+    const ent=summaries.get(t.name);
+    return `<div class="toggle-row"><div class="toggle-label">${candidateEscape(t.name)} <span style="font-size:11px;color:var(--text3)">${candidateEscape(t.branch)} · ${candidateEscape(ent.policy||'확인 필요')}<br>입사 ${candidateEscape(t.start||'미등록')} · ${ent.status==='monthly'?'1년 미만 월별 발생':ent.status==='annual'?'만 '+ent.years+'년':ent.status==='pending'?'입사 전':'계산 보류'}</span></div><strong>${ent.quota===null?'확인 필요':ent.quota+'일'}</strong></div>`;
+  }).join('');
   document.getElementById('lv-history').innerHTML=renderLeaveRecords(data.leaves);
 }
+
+function refreshLeaveDate(){
+  if(typeof AppAuth!=='undefined'&&AppAuth.isAuthorized()&&leaveRenderedDay!==LeaveCore.today())renderLeave();
+}
+window.setInterval(refreshLeaveDate,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLeaveDate();});
 
 function renderExited(){
   const ex=data.exited;
@@ -2159,7 +2175,8 @@ async function saveLeave(){
   const date=document.getElementById('lv-date').value;
   if(!teacher||!date){alert('강사와 날짜를 선택해주세요');return}
   const days=parseFloat(document.getElementById('lv-days').value);
-  const remain=getQ(teacher)-getU(teacher);
+  const balance=leaveSummary(teacher,date),remain=balance.remaining;
+  if(remain===null){alert('입사일과 지점을 확인한 뒤 기록해주세요.');return;}
   if(days>remain&&!confirm(`잔여(${remain}일)보다 많습니다. 기록할까요?`))return;
   const {error}=await sb.from('leaves').insert({teacher_name:teacher, days, leave_date:date,
     reason:document.getElementById('lv-reason').value,
@@ -2172,14 +2189,6 @@ async function saveLeave(){
 }
 
 function renderRetention(){renderAutoWithdrawal();}
-
-async function updateQuota(name,v){
-  const quota=parseInt(v)||15;
-  const {error}=await sb.from('leave_quotas').upsert({teacher_name:name, quota});
-  if(error){alert('저장 실패: '+error.message);return}
-  data.leaveQuota[name]=quota;
-  renderLeave();
-}
 
 function toggleQuotaSection(){
   const body=document.getElementById('quota-body');
@@ -2478,4 +2487,5 @@ async function saveEdit(){
 </div>
 </body>
 </html>
+
 
