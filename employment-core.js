@@ -38,7 +38,7 @@
     return t.sourceTeacherId?{table:'teachers',id:t.sourceTeacherId}:{table:active?'teachers':'exited_teachers',id:t.id};
   }
   function forPayroll(records,month){
-    return records.filter(t=>t.branch!=='potential'&&(!lastDay(t)||validate(t,lastDay(t))||month<=lastDay(t).slice(0,7)));
+    return records.filter(t=>t.branch!=='potential'&&(!t.start||Leave.day(t.start)===null||t.start.slice(0,7)<=month)&&(!lastDay(t)||validate(t,lastDay(t))||month<=lastDay(t).slice(0,7)));
   }
   return {lastDay,validate,nextDay,isEnded,project,storage,forPayroll};
 });

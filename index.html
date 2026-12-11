@@ -98,6 +98,8 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 .btn-primary{background:var(--text);color:var(--bg);border-color:var(--text)}.btn-primary:hover{opacity:.85}
 .btn-green{background:var(--green);color:#fff;border-color:var(--green)}.btn-green:hover{opacity:.85}
 #xp-save{background:var(--green-text);color:#fff;border-color:var(--green-text)}#xp-save:hover{background:#0b6b54}#xp-save:disabled{opacity:.6;cursor:wait}
+#ph-save,#ph-open{background:var(--green-text);color:#fff;border-color:var(--green-text)}#ph-save:hover,#ph-open:hover{background:#0b6b54}#ph-save:disabled,#ph-open:disabled{opacity:.6;cursor:wait}
+#ph-form[hidden],#ph-open[hidden]{display:none}
 .btn-sm{padding:5px 10px;font-size:12px;width:auto}
 .btn-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -707,8 +709,28 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
       <button class="profile-close" onclick="document.getElementById('profile-overlay').classList.remove('open')">✕</button>
     </div>
     <div class="profile-body">
+      <div id="profile-hire-result" class="success-notice" role="status" hidden style="margin-bottom:14px"></div>
       <!-- potential 전용 뷰 -->
       <div id="potential-panel" style="display:none">
+        <div class="candidate-contact form-grid">
+          <div><strong style="font-size:14px">계약 완료 · 강사 전환</strong><div class="hint">계약한 근무 조건으로 기존 후보 기록을 강사 목록에 이어서 등록합니다.</div></div>
+          <button type="button" class="btn" id="ph-open" onclick="showCandidateHire()">계약 완료 · 강사로 전환</button>
+          <div id="ph-form" class="form-grid" hidden>
+            <div class="g2">
+              <div class="field"><label for="ph-branch">근무 지점</label><select id="ph-branch"><option value="">— 선택 —</option><option value="공릉">공릉</option><option value="중계">중계</option></select></div>
+              <div class="field"><label for="ph-position">직급</label><select id="ph-position"><option value="">— 선택 —</option></select></div>
+            </div>
+            <div class="g2">
+              <div class="field"><label for="ph-start">실제 입사일</label><input type="date" id="ph-start" onchange="setCandidateHireStart()"></div>
+              <div class="field"><label for="ph-end">계약 만료일</label><input type="date" id="ph-end"></div>
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="ph-open-ended" onchange="toggleCandidateHireEnd()">기간의 정함 없음</label>
+            <div class="field"><label for="ph-salary">초봉 (월급·만원, 선택)</label><input type="number" id="ph-salary" min="0" max="9999" step="1" placeholder="예: 270"></div>
+            <div class="notice">메모·연락처·생년월일과 기존 기록은 그대로 이어집니다. 입사일이 미래이면 입사 예정으로 표시합니다.</div>
+            <div class="g2"><button type="button" class="btn" id="ph-save" onclick="hireCandidate()">입력한 조건으로 강사 등록</button><button type="button" class="btn" id="ph-cancel" onclick="cancelCandidateHire()">취소</button></div>
+            <div id="ph-result" role="status" aria-live="polite" style="font-size:12px"></div>
+          </div>
+        </div>
         <div class="candidate-contact form-grid">
           <div class="g2">
             <div class="field"><label for="pc-status">가능 상태</label><select id="pc-status"><option value="unknown">미확인</option><option value="available">즉시가능</option><option value="later">추후가능</option><option value="unavailable">현재불가</option></select></div>
@@ -805,7 +827,8 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 
 <script src="withdrawals.js"></script>
 <script src="leave-core.js?v=planned-exit-1"></script>
-<script src="employment-core.js?v=planned-exit-1"></script>
+<script src="employment-core.js?v=potential-hire-1"></script>
+<script src="hiring-core.js?v=potential-hire-1"></script>
 <script>
 // ══ SUPABASE CONFIG ══
 const SUPABASE_URL = 'https://rgwezytznkbvwgmfsgex.supabase.co';
@@ -1063,7 +1086,7 @@ async function loadAll(){
 }
 
 function clearHRData(){
-  data=emptyHRData();currentProfileTeacher=null;candidateUndo=null;candidateNotice='';candidateDrag=null;candidateBusy=false;dragSrcId=null;leaveHistoryTeacher=null;_editCtx=null;_teacherFilter='all';
+  data=emptyHRData();currentProfileTeacher=null;candidateUndo=null;candidateNotice='';candidateDrag=null;candidateBusy=false;candidateHireTeacherId=null;dragSrcId=null;leaveHistoryTeacher=null;_editCtx=null;_teacherFilter='all';
   if(typeof withdrawalViews!=='undefined')for(const id of [...withdrawalViews.keys()])disposeWithdrawalView(id);
   if(typeof Chart!=='undefined'&&Chart.instances)for(const chart of Object.values(Chart.instances))chart.destroy();
 }
@@ -1266,7 +1289,7 @@ function render(){
 
 function renderDash(){
   const all=data.teachers;
-  const ts=all.filter(t=>t.branch!=='potential');
+  const ts=all.filter(t=>t.branch!=='potential'&&(!t.start||t.start<=salaryDateKST()));
   const potentials=all.filter(t=>t.branch==='potential');
   document.getElementById('m-total').textContent=ts.length;
   document.getElementById('m-danger').textContent=ts.filter(t=>sc(t)!=='safe').length;
@@ -1395,11 +1418,11 @@ function tCard(t){
         <div style="font-size:13px;font-weight:500;cursor:pointer;text-decoration:underline;text-underline-offset:2px" onclick="openProfile('${t.name}')">${t.name}</div>
         <div style="font-size:10px;color:var(--text3);margin-top:1px">${t.position||''}</div>
       </div>
-      <span class="badge b-${sc(t)}" style="font-size:10px;flex-shrink:0">${t.branch==='potential'?'Potential':scL(t)}</span>
+      <span class="badge b-${t.start>salaryDateKST()&&t.branch!=='potential'?'info':sc(t)}" style="font-size:10px;flex-shrink:0">${t.branch==='potential'?'Potential':t.start>salaryDateKST()?'입사 예정':scL(t)}</span>
     </div>
     <!-- 중간: 등록률 + 부가정보 -->
     ${(t.start||salary||t.birth)?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0 44px;font-size:11px;color:var(--text2);align-items:center">
-      ${t.start?`<span>${moIn(t.start)}개월</span>`:''}
+      ${t.start?`<span>${t.start>salaryDateKST()?'입사 예정 '+candidateEscape(t.start):moIn(t.start)+'개월'}</span>`:''}
       ${salary?`<span>· ${fmtSal(salary)}</span>`:''}
       ${t.birth?`<span>· 🎂${(function(){const d=parseDate(t.birth);return d?(d.getMonth()+1)+'월 '+d.getDate()+'일':''})()}</span>`:''}
     </div>`:''}
@@ -1645,7 +1668,9 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLea
 function applyEmploymentPlans(){
   if(!data.employmentLoaded)return false;
   const projected=EmploymentCore.project(data.teacherRecords,data.archivedTeachers);
-  const changed=data.teachers.map(t=>String(t.id)).join(',')!==projected.teachers.map(t=>String(t.id)).join(',');
+  const started=projected.teachers.filter(t=>t.branch!=='potential'&&(!t.start||t.start<=LeaveCore.today())).map(t=>String(t.id)).join(',');
+  const changed=data.teachers.map(t=>String(t.id)).join(',')!==projected.teachers.map(t=>String(t.id)).join(',')||data.employmentStartedIds!==started;
+  data.employmentStartedIds=started;
   data.teachers=projected.teachers;data.exited=projected.exited;
   return changed;
 }
@@ -1811,6 +1836,7 @@ function openProfile(name){
   const isEx=!!data.exited.find(e=>e.name===name);
   const isPotential=t.branch==='potential';
   const el=id=>document.getElementById(id);
+  el('profile-hire-result').hidden=true;el('profile-hire-result').textContent='';
   el('p-av').textContent=ini(name);
   el('p-av').className='profile-av '+(isPotential?'':'')+(isEx?'av-ex':isPotential?'':'av-'+sc(t));
   if(isPotential){el('p-av').style.background='var(--purple-bg)';el('p-av').style.color='var(--purple-text)';}
@@ -1838,7 +1864,69 @@ function openProfile(name){
   document.getElementById('profile-overlay').classList.add('open');
 }
 
+let candidateHireBusy=false,candidateHireTeacherId=null;
+function resetCandidateHire(t){
+  candidateHireTeacherId=t.id;
+  const el=id=>document.getElementById(id);
+  el('ph-form').hidden=true;el('ph-open').hidden=false;
+  el('ph-result').textContent='';el('ph-save').disabled=candidateHireBusy;
+  el('ph-position').innerHTML='<option value="">— 선택 —</option>'+(data.positions||[]).map(position=>`<option value="${candidateEscape(position)}">${candidateEscape(position)}</option>`).join('');
+}
+function showCandidateHire(){
+  const t=data.teachers.find(t=>t.name===currentProfileTeacher&&t.branch==='potential');if(!t||candidateHireBusy)return;
+  const el=id=>document.getElementById(id);candidateHireTeacherId=t.id;
+  el('ph-branch').value='';el('ph-position').value=(data.positions||[]).includes(t.position)?t.position:'';
+  el('ph-start').value=LeaveCore.today();el('ph-end').value=HiringCore.defaultEnd(el('ph-start').value);
+  el('ph-end').dataset.suggestedEnd=el('ph-end').value;el('ph-end').disabled=false;el('ph-open-ended').checked=false;
+  const salary=Number(t.baseSalary||t.salary||0);
+  el('ph-salary').value=Number.isInteger(salary)&&salary>0&&salary<10000?salary:'';
+  el('ph-result').textContent='입사 가능일과 별개로 실제 계약 입사일을 확인해주세요.';
+  el('ph-form').hidden=false;el('ph-open').hidden=true;el('ph-branch').focus();
+}
+function setCandidateHireStart(){
+  const end=document.getElementById('ph-end'),suggested=HiringCore.defaultEnd(document.getElementById('ph-start').value);
+  if(!end.value||end.value===end.dataset.suggestedEnd)end.value=suggested;
+  end.dataset.suggestedEnd=suggested;
+}
+function toggleCandidateHireEnd(){
+  document.getElementById('ph-end').disabled=document.getElementById('ph-open-ended').checked;
+  if(!document.getElementById('ph-end').disabled&&!document.getElementById('ph-end').value)setCandidateHireStart();
+}
+function cancelCandidateHire(){
+  if(candidateHireBusy)return;
+  document.getElementById('ph-form').hidden=true;document.getElementById('ph-open').hidden=false;
+  document.getElementById('ph-result').textContent='';
+}
+async function hireCandidate(){
+  if(candidateHireBusy)return;
+  const el=id=>document.getElementById(id),message=el('ph-result');
+  const t=data.teachers.find(t=>String(t.id)===String(candidateHireTeacherId)&&t.branch==='potential');
+  let update;
+  try{update=HiringCore.prepare(t,{branch:el('ph-branch').value,position:el('ph-position').value,start:el('ph-start').value,
+    end:el('ph-end').value,openEnded:el('ph-open-ended').checked,salary:el('ph-salary').value},data.positions||[],data.teacherRecords||data.teachers);}
+  catch(error){message.textContent=error.message;return;}
+  candidateHireBusy=true;el('ph-save').disabled=true;el('ph-cancel').disabled=true;let converted=false;
+  try{
+    const result=await sb.from('teachers').update(update).eq('id',t.id).eq('branch','potential').select('id,name,branch').single();
+    if(result.error)throw result.error;
+    if(!result.data)throw new Error('이미 전환되었거나 목록이 변경되었습니다. 새로고침 후 확인해주세요.');
+    converted=true;candidateUndo=null;candidateNotice=t.name+' 선생님을 강사 목록으로 전환했습니다.';
+    const showResult=currentProfileTeacher===t.name&&el('profile-overlay').classList.contains('open');
+    await loadAll();render();
+    const fresh=data.teachers.find(person=>String(person.id)===String(t.id));
+    if(!fresh)throw new Error('최신 강사 목록을 다시 불러와주세요.');
+    if(showResult){
+      go('teachers');openProfile(fresh.name);
+      const notice=el('profile-hire-result');notice.hidden=false;
+      notice.textContent=`${fresh.branch} 강사로 등록했습니다. ${fresh.start>LeaveCore.today()?'입사 예정':'입사일'} ${fresh.start} · 기존 메모와 기록이 이어졌습니다.`;
+    }
+  }catch(error){
+    message.textContent=converted?'전환은 저장되었습니다. 새로고침하여 강사 목록을 확인해주세요.':error.code==='PGRST116'?'이미 강사로 전환되었거나 목록이 변경되었습니다. 새로고침 후 확인해주세요.':'전환 실패: '+error.message;
+  }finally{candidateHireBusy=false;el('ph-save').disabled=converted;el('ph-cancel').disabled=false;}
+}
+
 function renderPotentialView(t){
+  resetCandidateHire(t);
   renderCandidateContact(t);
   document.getElementById('pc-result').textContent='';
   const el=id=>document.getElementById(id);
@@ -2606,6 +2694,5 @@ async function saveEdit(){
 </div>
 </body>
 </html>
-
 
 
