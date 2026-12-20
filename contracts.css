@@ -1,0 +1,77 @@
+/* Scheduling and profile controls, scoped away from payroll and general tabs. */
+#ct-editor[hidden],#ct-work-row[hidden],.ct-head button[hidden]{display:none}
+.ct-info,.ct-list{--ct-text:#1c4237;--ct-line:#dce7e0;--ct-muted:#63746c;color:var(--ct-text);font-variant-numeric:tabular-nums}
+.ct-info{padding:12px 14px;margin:2px 0 14px;border-radius:12px;background:#f5f8f5;border:1px solid var(--ct-line);font-size:13px}
+.ct-head,.ct-period,.ct-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ct-head h3{font-size:14px}.ct-head .btn{color:var(--ct-text);font-weight:600;padding:6px 11px;width:auto;font-size:12px;background:white}
+.ct-period{padding:6px 0;align-items:baseline}.ct-period b{flex:none}
+.ct-period>div{text-align:right;overflow-wrap:anywhere}
+.ct-period small{display:block;color:var(--ct-muted);font-size:12px}
+.ct-form{display:grid;gap:12px;border-top:1px solid var(--ct-line);padding-top:12px;margin-top:8px}
+.ct-form p,.ct-form small{font-size:12px;line-height:1.65;color:var(--ct-muted);word-break:keep-all}
+.ct-form .ct-feedback{color:#9c4218;font-weight:600}
+.ct-feedback:empty,#ct-result:empty{display:none}
+#ct-result{margin-top:6px;color:#165846;font-weight:600}
+.ct-form .field,.ct-grid .field{min-width:0}
+.ct-form .field label,.ct-grid .field label{color:#405d51}
+.ct-form :is(input,select){min-width:0;max-width:100%;min-height:39px}
+.ct-form input:disabled,#t-end:disabled{background:#e8eeea;color:#86968f}
+.ct-grid{display:grid;gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ct-pay{border-top:1px solid var(--ct-line);padding-top:12px}
+.ct-actions .btn{font-weight:600}.ct-actions .btn-green{background:#176553;border-color:#176553}
+.ct-chip,.ct-when,.hd-doc{display:inline-block;width:fit-content;white-space:nowrap;font-size:11.5px;font-weight:650;color:#185a47;padding:3px 8px;background:#e6f3ec;border-radius:6px}
+.ct-chip.pay,.hd-doc.pay{background:#edeffa;color:#4d5396}.ct-head .ct-chip{margin-left:5px}
+#page-contract .page-title{color:#1d4234}
+#page-contract .metric-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+#page-contract .metric{background:#fff;border:1px solid #e3e9e5;border-radius:12px;padding:10px}
+#page-contract .metric-label{font-size:12px;color:#5c6f64}
+#page-contract .metric-val{color:#1c5743;font-size:22px}
+.ct-list{padding:6px 18px}
+.ct-item{display:grid;width:100%;grid-template-columns:65px minmax(90px,1fr) 92px minmax(170px,1fr) 86px;gap:8px;align-items:center;color:var(--ct-text);font:inherit;font-size:14px;text-align:left;cursor:pointer;border:none;background:white;padding:12px 0}
+.ct-item+.ct-item,.ct-more{border-top:1px solid var(--ct-line)}
+.ct-item:hover{background:#f5f8f5}.ct-when{text-align:center;min-width:56px}
+.ct-when.ct-soon{color:#914516;background:#fff0dc}
+.ct-item small{font-size:12px;color:var(--ct-muted);margin-left:3px}
+.ct-person{font-weight:650;overflow-wrap:anywhere}.ct-person small{font-weight:400}
+.ct-stage{text-align:right;font-size:13px}.ct-stage span{padding-left:5px;color:#719082}
+.ct-more summary{cursor:pointer;font-weight:600;font-size:13px;padding:14px 0}
+.ct-empty{padding:18px 0;text-align:center;color:var(--ct-muted);font-size:14px}
+#ct-checklist summary{cursor:pointer;margin:0;color:#455f55;font-size:13px}
+#ct-checklist[open] summary{margin-bottom:14px}
+#page-dashboard .hd-contract .hd-doc{font-size:11px;flex-shrink:0;padding:2px 7px}
+#page-dashboard .hd-contract time small{color:var(--hd-muted);font-size:11px;margin-right:6px}
+#page-dashboard .hd-contract .hd-deadline.late{color:#96362b;background:#ffece5}
+@media(max-width:760px){
+  .ct-list{padding-inline:11px}
+  .ct-item{grid-template-columns:52px minmax(0,1fr) auto;gap:4px 8px;font-size:13px}
+  .ct-when{min-width:50px;font-size:11px}
+  .ct-item .ct-chip{justify-self:end;font-size:11px}
+  .ct-date{grid-column:1/3;font-size:12px;color:var(--ct-muted)}
+  .ct-item small{font-size:11px}
+  .ct-stage{font-size:12px}
+  .ct-more .ct-person:first-child{grid-column:1/3}
+  #page-contract .metric{padding:9px 2px}
+  #page-contract .metric-label{font-size:11px}
+  #page-contract .metric-val{font-size:19px}
+}
+@media(max-width:900px){
+  #page-dashboard .hd-contract time small{display:none}
+}
+@media(max-width:670px){
+  #page-dashboard .hd-events .hd-title h2 span{display:none}
+  #page-dashboard .hd-contract .hd-deadline{grid-row:1;grid-column:1;padding-block:0;align-self:end}
+  #page-dashboard .hd-contract .hd-doc{grid-row:2;grid-column:1;justify-self:center;align-self:start;font-size:10px;padding:1px 3px;line-height:1.3}
+  #page-dashboard .hd-contract .hd-name{grid-row:1;grid-column:2}
+  #page-dashboard .hd-contract time{grid-row:2;grid-column:2}
+  .profile-overlay.open:has(.ct-info){padding:8px}
+  .profile-modal:has(.ct-info) .profile-body{padding:13px}
+  .ct-info{padding:10px;font-size:12px}
+  .ct-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+  .ct-form{gap:9px}
+  .ct-form .field label{font-size:12px}
+}
+@media(max-width:350px){
+  #page-dashboard .hd-events .hd-title h2{font-size:10.5px}
+  .ct-period{gap:5px}
+  .ct-period>div{font-size:11px}
+}

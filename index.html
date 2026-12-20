@@ -224,6 +224,7 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <link rel="stylesheet" href="withdrawals.css">
 <link rel="stylesheet" href="dashboard.css?v=1">
+<link rel="stylesheet" href="contracts.css?v=1">
 </head>
 <body class="hr-locked">
 <section id="site-auth" class="site-auth-shell" aria-labelledby="site-auth-title">
@@ -323,7 +324,7 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
     </section>
     <section class="hd-panel hd-attention">
       <div class="hd-title"><h2>확인할 일</h2><button type="button" aria-controls="hd-risk" aria-expanded="false" onclick="toggleDashPanel(this)">위험 지표</button></div>
-      <button class="hd-task" type="button" onclick="go('contract')"><span>30일 내 계약 만료</span><small id="hd-expired"></small><strong id="hd-expiring"></strong></button>
+      <button class="hd-task" type="button" onclick="go('contract')"><span>30일 내 계약서 작성·갱신</span><small id="hd-expired"></small><strong id="hd-expiring"></strong></button>
       <button class="hd-task" type="button" onclick="go('signals')"><span>이탈 신호</span><small id="urgent-banner"></small><strong id="m-danger"></strong></button>
       <button class="hd-task" type="button" onclick="go('interview')"><span>미이행 약속</span><small id="promise-banner"></small><strong id="m-promise"></strong></button>
     </section>
@@ -334,7 +335,7 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
   </section>
   <div class="hd-pair hd-events">
     <section class="hd-panel">
-      <div class="hd-title"><h2>계약 만료 일정</h2><button type="button" onclick="go('contract')">전체 보기 <span aria-hidden="true">↗</span></button></div>
+      <div class="hd-title"><h2>계약서 작성·갱신<span> 일정</span></h2><button type="button" onclick="go('contract')">전체 보기 <span aria-hidden="true">↗</span></button></div>
       <div id="dash-contract-list"></div>
     </section>
     <section class="hd-panel">
@@ -372,7 +373,17 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
         </div>
         <div class="g2">
           <div class="field"><label id="label-start">입사일</label><input type="date" id="t-start"></div>
-          <div class="field" id="field-end"><label>계약 만료일</label><input type="date" id="t-end"></div>
+          <div class="field" id="field-end"><label for="t-contract-type">근로계약 형태</label><select id="t-contract-type" onchange="syncNewContract()"><option value="fixed">기간제</option><option value="indefinite">무기계약</option></select></div>
+        </div>
+        <div id="t-contract-fields" class="form-grid">
+          <div class="ct-grid">
+            <div class="field"><label for="t-contract-start">근로계약 시작일 (미입력 시 입사일)</label><input type="date" id="t-contract-start"></div>
+            <div class="field"><label for="t-end">근로계약 종료일</label><input type="date" id="t-end"></div>
+          </div>
+          <div class="ct-grid">
+            <div class="field"><label for="t-pay-start">연봉 적용 시작일 (선택)</label><input type="date" id="t-pay-start"></div>
+            <div class="field"><label for="t-pay-end">연봉 적용 종료일 (선택)</label><input type="date" id="t-pay-end"></div>
+          </div>
         </div>
         <div class="g2">
           <div class="field"><label>생년월일</label><input type="date" id="t-birth"></div>
@@ -475,22 +486,22 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 
 <!-- ══ CONTRACT ══ -->
 <div id="page-contract" class="page">
-  <div class="page-title">계약 일정</div>
-  <div class="page-sub">재계약 일정 관리</div>
+  <div class="page-title">계약서 작성·갱신 일정</div>
+  <div class="page-sub">재직자 기준 · 작성 예정일이 없으면 근로계약 또는 연봉 적용 기간의 종료일을 표시합니다. 강사를 눌러 계약 정보를 수정하세요.</div>
   <div class="metric-grid">
-    <div class="metric"><div class="metric-label">이달 만료</div><div class="metric-val mv-danger" id="c-thismonth">0</div></div>
-    <div class="metric"><div class="metric-label">90일 내 만료</div><div class="metric-val mv-warn" id="c-90days">0</div></div>
-    <div class="metric"><div class="metric-label">만료됨</div><div class="metric-val" id="c-done">0</div></div>
+    <div class="metric"><div class="metric-label">30일 내 준비</div><div class="metric-val" id="ct-soon">–</div></div>
+    <div class="metric"><div class="metric-label">기준일 지남</div><div class="metric-val" id="ct-past">–</div></div>
+    <div class="metric"><div class="metric-label">서명 완료</div><div class="metric-val" id="ct-signed">–</div></div>
   </div>
-  <div class="card"><div class="card-title">타임라인</div><div id="contract-timeline"></div></div>
-  <div class="card">
-    <div class="card-title">재계약 체크리스트</div>
+  <div class="card ct-list" id="contract-timeline"></div>
+  <details class="card" id="ct-checklist">
+    <summary class="card-title">계약 준비 체크리스트 · 임시 메모</summary>
     <div class="toggle-row"><div><div class="toggle-label">D-90 체크인 면담 완료</div></div><button class="toggle-btn off" onclick="toggleBtn(this)"></button></div>
     <div class="toggle-row"><div><div class="toggle-label">급여 인상안 준비</div></div><button class="toggle-btn off" onclick="toggleBtn(this)"></button></div>
     <div class="toggle-row"><div><div class="toggle-label">역할 확대 제안 준비</div><div class="toggle-sub">멘토, 특강 기획 등</div></div><button class="toggle-btn off" onclick="toggleBtn(this)"></button></div>
     <div class="toggle-row"><div><div class="toggle-label">계약서 초안 작성</div></div><button class="toggle-btn off" onclick="toggleBtn(this)"></button></div>
     <div class="toggle-row"><div><div class="toggle-label">면담 일정 확정</div></div><button class="toggle-btn off" onclick="toggleBtn(this)"></button></div>
-  </div>
+  </details>
 </div>
 
 <!-- ══ SIGNALS ══ -->
@@ -742,7 +753,7 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
             </div>
             <div class="g2">
               <div class="field"><label for="ph-start">실제 입사일</label><input type="date" id="ph-start" onchange="setCandidateHireStart()"></div>
-              <div class="field"><label for="ph-end">계약 만료일</label><input type="date" id="ph-end"></div>
+              <div class="field"><label for="ph-end">근로계약 종료일</label><input type="date" id="ph-end"></div>
             </div>
             <label style="display:flex;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="ph-open-ended" onchange="toggleCandidateHireEnd()">기간의 정함 없음</label>
             <div class="field"><label for="ph-salary">초봉 (월급·만원, 선택)</label><input type="number" id="ph-salary" min="0" max="9999" step="1" placeholder="예: 270"></div>
@@ -848,7 +859,9 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 <script src="withdrawals.js"></script>
 <script src="leave-core.js?v=planned-exit-1"></script>
 <script src="employment-core.js?v=potential-hire-1"></script>
-<script src="hiring-core.js?v=potential-hire-1"></script>
+<script src="hiring-core.js?v=contract-2"></script>
+<script src="contract-core.js?v=1"></script>
+<script src="contract-ui.js?v=1"></script>
 <script>
 // ══ SUPABASE CONFIG ══
 const SUPABASE_URL = 'https://rgwezytznkbvwgmfsgex.supabase.co';
@@ -1039,7 +1052,7 @@ async function saveCandidateContact(){
 // ══ DB helpers ══
 // snake_case <-> camelCase 변환
 function teacherFromDB(r){return {id:r.id, name:r.name, branch:r.branch, position:r.position,
-  start:r.start_date, end:r.end_date, birth:r.birth, phone:r.phone, memo:r.memo,
+  start:r.start_date, end:r.end_date, contract:ContractCore.fromRow(r), birth:r.birth, phone:r.phone, memo:r.memo,
   status:r.status||'safe', salary:r.salary||0, baseSalary:r.base_salary||0,
   currentSalary:r.current_salary||0, sort_order:r.sort_order||0,
   severanceStart:r.severance_start||null,plannedExitDate:r.planned_exit_date||null,
@@ -1222,7 +1235,7 @@ function parseDate(dStr){
 function dU(d){const n=new Date();n.setHours(0,0,0,0);const s=parseDate(d);if(!s)return 999;return Math.round((s-n)/864e5)}
 function moIn(d){const s=parseDate(d),n=new Date();if(!s)return 0;return(n.getFullYear()-s.getFullYear())*12+(n.getMonth()-s.getMonth())}
 function ini(name){return name.substring(0,2)}
-function sc(t){if(t.branch==='potential')return'safe';if(t.status==='danger')return'danger';if(t.status==='warn')return'warn';if(t.end&&dU(t.end)<=30&&dU(t.end)>=0)return'warn';return'safe'}
+function sc(t){if(t.branch==='potential')return'safe';if(t.status==='danger')return'danger';if(t.status==='warn')return'warn';return'safe'}
 function workDays(startStr){if(!startStr)return 0;const s=new Date(startStr),n=new Date();return Math.max(0,Math.floor((n-s)/864e5));}
 // 퇴직금은 자격 발생일과 근속 산정 시작일을 분리한다.
 // 날짜는 한국 기준 날짜 문자열 + UTC 일수로 비교해 시차/DST를 배제한다.
@@ -1334,27 +1347,30 @@ function closeDashPanel(button){
 
 // One list row opens the existing profile without embedding user names in scripts.
 function dashEventList(host,teachers,isContract){
-  const delta=t=>isContract?dU(t.end):bdD(t.birth);
-  const entries=teachers.filter(t=>isContract?t.end&&delta(t)>=0:t.birth).sort((a,b)=>delta(a)-delta(b)).slice(0,5);
+  const entries=(isContract?teachers:teachers.filter(t=>t.birth).sort((a,b)=>bdD(a.birth)-bdD(b.birth))).slice(0,5);
   host.replaceChildren();
   if(!entries.length){
     const empty=document.createElement('p');
     empty.className='hd-none';
-    empty.textContent=isContract?'예정된 계약 만료가 없습니다.':'등록된 생일이 없습니다.';
+    empty.textContent=isContract?'준비할 계약서가 없습니다.':'등록된 생일이 없습니다.';
     host.append(empty);
   }
-  for(const t of entries){
-    const d=delta(t);
-    const tag=d===0?'오늘':'D-'+d;
-    const tone=d<=(isContract?30:7)?(isContract?'soon':'birthday'):'later';
-    const date=isContract?t.end.replaceAll('-','.'):t.birth.slice(5).replace('-','.');
+  for(const entry of entries){
+    const t=isContract?entry.teacher:entry;
+    const d=isContract?entry.days:bdD(t.birth);
+    const tag=isContract?ContractCore.countdown(d):d===0?'오늘':'D-'+d;
+    const tone=d<0?'late':d<=(isContract?30:7)?(isContract?'soon':'birthday'):'later';
+    const date=isContract?entry.due.replaceAll('-','.'):t.birth.slice(5).replace('-','.');
     const row=document.createElement('button');
     row.type='button';
-    row.className='hd-event';
-    const label=isContract?date+' 계약 만료':date+' 생일 · 만 '+bdAge(t.birth)+'세';
+    row.className=isContract?'hd-event hd-contract':'hd-event';
+    const source=isContract?(entry.planned?'작성 예정':'기간 종료'):'';
+    const label=isContract?entry.label+' · '+source+' '+date+' · '+entry.status:date+' 생일 · 만 '+bdAge(t.birth)+'세';
     row.title=t.name+' · '+t.branch+' · '+label;
     row.setAttribute('aria-label',row.title+' · '+tag+' · 프로필');
-    row.innerHTML='<span class="hd-deadline '+tone+'">'+tag+'</span><span class="hd-name">'+candidateEscape(t.name)+'</span><small>'+candidateEscape(t.branch)+'</small><time>'+candidateEscape(date)+'</time>';
+    const doc=isContract?'<span class="hd-doc '+entry.kind+'">'+entry.label+'</span>':'';
+    const type=source?'<small>'+source+'</small>':'';
+    row.innerHTML='<span class="hd-deadline '+tone+'">'+tag+'</span><span class="hd-name">'+candidateEscape(t.name)+'</span><small>'+candidateEscape(t.branch)+'</small>'+doc+'<time>'+type+candidateEscape(date)+'</time>';
     row.onclick=()=>openProfile(t.name);
     host.append(row);
   }
@@ -1411,7 +1427,7 @@ function renderDash(){
   document.getElementById('dash-teacher-list').innerHTML=ts.length?ts.map(t=>`
     <div class="t-row"><div class="av av-${sc(t)}">${candidateEscape(ini(t.name))}</div>
     <div class="ti"><button class="hd-person" type="button" data-person="${candidateEscape(t.name)}" onclick="openProfile(this.dataset.person)">${candidateEscape(t.name)} <small>${candidateEscape(t.branch)}${t.position?' / '+candidateEscape(t.position):''}</small></button>
-    <div class="t-sub">${t.start?'입사 '+moIn(t.start)+'개월':''} ${t.end?'· '+(dU(t.end)>0?'만료 D-'+dU(t.end):dU(t.end)===0?'오늘 만료':'만료됨'):''}</div></div>
+    <div class="t-sub">${t.start?'입사 '+moIn(t.start)+'개월':''} · ${ContractCore.typeLabel(t.contract||{})}</div></div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;">
       <span class="badge b-${sc(t)}">${scL(t)}</span>
       ${t.plannedExitDate?`<span class="badge b-warn">${candidateEscape(t.plannedExitDate)} 퇴사 예정</span>`:''}
@@ -1423,29 +1439,28 @@ function renderDash(){
   else plist.textContent='등록된 후보 강사가 없습니다.';
   const bc=data.checkins.filter(c=>c.signal==='burnout').length;
   const cc=data.checkins.filter(c=>c.signal==='communication').length;
-  const ec=ts.filter(t=>dU(t.end)<=90&&dU(t.end)>=0).length;
+  const schedule=ContractCore.schedule(ts,salaryDateKST());
   const pc=pendingPromises();
   const bar=(p,c)=>`<div class="risk-track"><div class="risk-fill ${c}" style="width:${Math.min(p,100)}%"></div></div>`;
   document.getElementById('risk-bars').innerHTML=`
     <div class="risk-row"><div class="risk-label">번아웃 위험</div>${bar(bc*20,'rf-amber')}<div class="risk-num">${Math.min(bc*2,10)}/10</div></div>
     <div class="risk-row"><div class="risk-label">소통 단절</div>${bar(cc*25,'rf-red')}<div class="risk-num">${Math.min(cc*2.5,10)}/10</div></div>
-    <div class="risk-row"><div class="risk-label">계약 만료 임박</div>${bar(ec*20,'rf-amber')}<div class="risk-num">${Math.min(ec*2,10)}/10</div></div>
     <div class="risk-row"><div class="risk-label">미이행 약속</div>${bar(pc*15,'rf-purple')}<div class="risk-num">${Math.min(pc,10)}/10</div></div>`;
   const setB=(id,v)=>{const e=document.getElementById(id);if(!e)return;e.textContent=v;e.style.display=v?'':'none'};
-  const contractN = ts.filter(t=>dU(t.end)<=30&&dU(t.end)>=0).length;
+  const contractN=schedule.soon.length;
   const signalN = ts.filter(t=>sc(t)!=='safe').length;
   const birthdayN = data.teachers.filter(t=>bdD(t.birth)<=7).length;
-  setTask('hd-expiring',contractN,'명');
-  const expired=ts.filter(t=>t.end&&dU(t.end)<0).length;
-  document.getElementById('hd-expired').textContent=expired?'이미 만료 '+expired+'명':'';
-  setB('contract-badge',contractN);
+  setTask('hd-expiring',contractN,'건');
+  const expired=schedule.past.length;
+  document.getElementById('hd-expired').textContent=expired?'기준일 지남 '+expired+'건':'';
+  setB('contract-badge',contractN+expired);
   setB('signal-badge',signalN);
   setB('birthday-badge',birthdayN);
   setB('promise-badge',pp);
-  // 더보기 탭 종합 뱃지 (계약만료 + 이탈신호 + 생일)
-  setB('more-badge', contractN + signalN + birthdayN);
+  // 더보기 탭 종합 뱃지 (계약서 준비 + 이탈신호 + 생일)
+  setB('more-badge', contractN + expired + signalN + birthdayN);
 
-  dashEventList(document.getElementById('dash-contract-list'),ts,true);
+  dashEventList(document.getElementById('dash-contract-list'),schedule.pending,true);
   dashEventList(document.getElementById('dash-birthday-list'),ts,false);
 }
 
@@ -1514,7 +1529,14 @@ async function dragDrop(e){
 }
 function dragEnd(e){document.querySelectorAll('.t-row[data-id]').forEach(r=>{r.style.opacity='';r.style.background='';});}
 
+function syncNewContract(){
+  const candidate=document.getElementById('t-branch').value==='potential';
+  const indefinite=document.getElementById('t-contract-type').value==='indefinite';
+  document.getElementById('t-contract-fields').style.display=candidate?'none':'';
+  document.getElementById('t-end').disabled=candidate||indefinite;
+}
 function onBranchChange(val){
+  syncNewContract();
   const isPotential = val==='potential';
   document.getElementById('label-start').textContent  = isPotential ? '입사 가능일' : '입사일';
   document.getElementById('label-salary').textContent = isPotential ? '희망 초봉 (만원)' : '초봉 (만원)';
@@ -1578,19 +1600,6 @@ function renderCheckin(){
       <div class="log-header"><strong>${c.teacher}</strong> · ${c.stage}<span class="badge ${sB[c.signal]||'b-info'}">${sL[c.signal]||'없음'}</span></div>
       <div class="log-detail">만족도 <strong>${c.score}/10</strong> · ${c.date}${c.hard?`<br>힘든 점: ${c.hard}`:''}${c.need?`<br>필요한 지원: ${c.need}`:''}</div>
     </div>`).join('');
-}
-
-function renderContract(){
-  const ts=data.teachers.filter(t=>t.branch!=='potential'),n=new Date();
-  document.getElementById('c-thismonth').textContent=ts.filter(t=>{const d=new Date(t.end);return d.getFullYear()===n.getFullYear()&&d.getMonth()===n.getMonth()}).length;
-  document.getElementById('c-90days').textContent=ts.filter(t=>dU(t.end)<=90&&dU(t.end)>=0).length;
-  document.getElementById('c-done').textContent=ts.filter(t=>dU(t.end)<0).length;
-  document.getElementById('contract-timeline').innerHTML='<div class="tl">'+[...ts].sort((a,b)=>new Date(a.end)-new Date(b.end)).map(t=>{
-    const d=dU(t.end);
-    return `<div class="tl-item"><div class="tl-dot ${d<0?'done':d<=30?'now':''}"></div>
-      <div class="tl-date">${t.end} · ${d<0?'만료됨':d<=30?`D-${d} ⚡`:d<=90?`D-${d} 준비 필요`:`D-${d}`}</div>
-      <div class="tl-text">${t.name} (${t.branch})</div></div>`;
-  }).join('')+'</div>';
 }
 
 function renderSignals(){
@@ -1704,7 +1713,12 @@ function refreshLeaveDate(){
       const profileOpen=document.getElementById('profile-overlay')?.classList.contains('open');
       render();if(profileOpen&&currentProfileTeacher)openProfile(currentProfileTeacher);
     }
-    else renderLeave();
+    else {
+      renderLeave();
+      if(!data.employmentLoaded)return;
+      renderDash();renderContract();
+      document.getElementById('today-date').textContent=new Date().toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'long'});
+    }
   }
 }
 window.setInterval(refreshLeaveDate,60000);
@@ -2042,8 +2056,9 @@ function renderInnerInfo(name){
       </div>
       <div class="g2">
         <div>${lbl('입사일')}${val(t.start)}</div>
-        <div>${lbl('계약 만료일')}${val(t.end)}</div>
+        ${isEx?`<div>${lbl('근로계약 종료일')}${val(t.end)}</div>`:''}
       </div>
+      ${!isEx&&t.branch!=='potential'?contractInfo(t):''}
       <div class="g2">
         <div>${lbl('생년월일')}${val(t.birth)}</div>
         <div>${lbl('연락처')}${val(t.phone)}</div>
@@ -2093,7 +2108,7 @@ function renderInnerInfo(name){
         </div>
         <div class="g2">
           <div class="field"><label>입사일</label><input type="date" id="ie-start"></div>
-          <div class="field"><label>계약 만료일</label><input type="date" id="ie-end"></div>
+          <div class="hint">계약 기간은 위의 ‘계약 수정’에서 변경하세요.</div>
         </div>
         <div class="g2">
           <div class="field"><label>생년월일</label><input type="date" id="ie-birth"></div>
@@ -2119,7 +2134,6 @@ function showInfoEdit(name){
   el('ie-branch').value = t.branch||'공릉';
   el('ie-position').value = t.position||'';
   el('ie-start').value  = t.start||'';
-  el('ie-end').value    = t.end||'';
   el('ie-birth').value  = t.birth||'';
   el('ie-phone').value  = t.phone||'';
   const bsRaw=t.baseSalary||t.salary||0;
@@ -2135,7 +2149,7 @@ async function saveInfoEdit(name){
   const baseSal=toSalInt(el('ie-baseSalary').value);
   const newName=(el('ie-name').value||'').trim()||name;
   const upd={name:newName, branch:el('ie-branch').value, position:el('ie-position').value||null,
-    start_date:el('ie-start').value||null, end_date:el('ie-end').value||null,
+    start_date:el('ie-start').value||null,
     birth:el('ie-birth').value||null, phone:el('ie-phone').value||null, memo:el('ie-memo').value||null,
     base_salary:baseSal||null, salary:baseSal||null,
     severance_start:el('ie-severanceStart').value||null};
@@ -2250,10 +2264,23 @@ async function addTeacher(){
   const branchVal=document.getElementById('t-branch').value;
   const isPotential=branchVal==='potential';
   if(!name){alert('이름을 입력해주세요');return}
-  if(!isPotential&&(!start||!end)){alert('이름, 입사일, 만료일을 입력해주세요');return}
+  if(!isPotential&&!start){alert('입사일을 입력해주세요');return}
+  let contract={};
+  if(!isPotential){
+    try{
+      contract=ContractCore.validate({
+        contract_type:document.getElementById('t-contract-type').value,
+        contract_start:document.getElementById('t-contract-start').value||start,
+        end_date:end||null,
+        salary_period_start:document.getElementById('t-pay-start').value||null,
+        salary_period_end:document.getElementById('t-pay-end').value||null
+      });
+      if(contract.end_date&&contract.end_date<start)throw Error('근로계약 종료일은 입사일보다 빠를 수 없습니다.');
+    }catch(error){alert(error.message);return;}
+  }
   const sal=toSalInt(document.getElementById('t-salary').value);
   const row={name, branch:branchVal, position:document.getElementById('t-position').value||null,
-    start_date:start||null, end_date:isPotential?null:(end||null),
+    start_date:start||null, ...contract,
     birth:document.getElementById('t-birth').value||null,
     phone:document.getElementById('t-phone').value.trim()||null,
     memo:document.getElementById('t-memo').value.trim()||null,
@@ -2262,7 +2289,8 @@ async function addTeacher(){
   const {error}=await sb.from('teachers').insert(row);
   if(error){alert('저장 실패: '+error.message);return}
   await loadAll();render();
-  ['t-name','t-memo','t-phone','t-birth','t-salary'].forEach(i=>{const el=document.getElementById(i);if(el)el.value=''});
+  document.getElementById('t-contract-type').value='fixed';syncNewContract();
+  ['t-name','t-memo','t-phone','t-birth','t-salary','t-start','t-end','t-pay-start','t-pay-end','t-contract-start'].forEach(i=>{const el=document.getElementById(i);if(el)el.value=''});
   // 추가 완료 후 폼 자동으로 접기
   const body=document.getElementById('add-form-body');
   const chev=document.getElementById('add-form-chevron');

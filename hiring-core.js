@@ -16,6 +16,9 @@
     const order=Math.max(-1,...records.filter(t=>t.branch===form.branch).map(t=>Number(t.sort_order)||0))+1;
     // Update only employment fields; identity, contact, memo, and history stay.
     return {branch:form.branch,position:form.position,start_date:form.start,end_date:form.openEnded?null:form.end,
+      contract_type:form.openEnded?'indefinite':'fixed',contract_start:form.start,
+      work_document_due:null,work_document_stage:null,pay_document_due:null,pay_document_stage:null,
+      salary_period_start:null,salary_period_end:null,
       salary,base_salary:salary,current_salary:salary,status:'safe',sort_order:order,
       planned_exit_date:null,planned_exit_reason:null,planned_exit_note:null};
   }
