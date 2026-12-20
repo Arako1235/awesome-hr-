@@ -225,6 +225,7 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 <link rel="stylesheet" href="withdrawals.css">
 <link rel="stylesheet" href="dashboard.css?v=1">
 <link rel="stylesheet" href="contracts.css?v=1">
+<link rel="stylesheet" href="staff.css?v=1">
 </head>
 <body class="hr-locked">
 <section id="site-auth" class="site-auth-shell" aria-labelledby="site-auth-title">
@@ -265,7 +266,7 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
     </div>
     <div class="nav-tabs">
       <div class="nav-tab active" onclick="go('dashboard')">📊 대시보드</div>
-      <div class="nav-tab" onclick="go('teachers')">👥 강사</div>
+      <div class="nav-tab" onclick="StaffHub.open()">👥 강사</div>
       <div class="nav-tab" onclick="go('payroll')">💵 급여</div>
       <div class="nav-tab" onclick="go('records')">💬 기록 <span class="tab-badge" id="promise-badge" style="display:none"></span></div>
       <div class="nav-tab" onclick="go('more')">⚙️ 더보기 <span class="tab-badge" id="more-badge" style="display:none"></span></div>
@@ -280,6 +281,7 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
   <header class="hd-heading">
     <h1>대시보드</h1>
     <span id="today-date"></span>
+    <button class="hub-shortcut" type="button" onclick="StaffHub.open()">직원 현황 ↗</button>
   </header>
   <div class="hd-overview" aria-label="강사 현황 요약">
     <button type="button" aria-controls="hd-roster" aria-expanded="false" onclick="toggleDashPanel(this)">
@@ -346,9 +348,23 @@ input[type=range]{width:100%;accent-color:var(--green);margin:4px 0}
 </div>
 
 <!-- ══ TEACHERS ══ -->
+<div id="page-team" class="page staff-page">
+  <h1>직원 현황</h1>
+  <div id="staff-hub"></div>
+</div>
+<div id="page-payhistory" class="page staff-page">
+  <div class="staff-heading">
+    <h1>직원별 급여 내역</h1>
+    <button type="button" class="staff-btn" onclick="StaffHub.open()">직원 현황</button>
+    <button type="button" class="staff-btn" onclick="go('payroll')">월별 급여 관리</button>
+  </div>
+  <div id="staff-pay-view"></div>
+</div>
 <div id="page-payroll" class="page">
-  <div class="page-title">월별 급여 관리</div>
-  <div class="page-sub">직원별 급여 계산과 월별 지급 내역을 관리합니다</div>
+  <div class="staff-heading">
+    <h1>월별 급여 관리</h1>
+    <button type="button" class="staff-btn primary" onclick="StaffPay.open()">직원별 전체 내역 ↗</button>
+  </div>
   <div id="payroll-root"></div>
 </div>
 
@@ -1082,7 +1098,7 @@ async function loadAll(){
     const failed=[ts,ex,iv,ci,sh,gh,lv,lq,bm,st].find(result=>result.error);
     if(failed)throw new Error('직원 자료를 불러오지 못했습니다. 다시 로그인하거나 연결 상태를 확인해주세요.');
     data.teacherRecords = (ts.data||[]).map(teacherFromDB);
-    data.archivedTeachers = (ex.data||[]).map(r=>({id:r.id, name:r.name, branch:r.branch, position:r.position,
+    data.archivedTeachers = (ex.data||[]).map(r=>({id:r.id, historyTeacherId:r.history_teacher_id, name:r.name, branch:r.branch, position:r.position,
       start:r.start_date, end:r.end_date, exitDate:r.exit_date, months:r.months||0,
       reason:r.reason, last:r.last_interview, retro:r.retro, rehire:r.rehire,
       birth:r.birth, phone:r.phone, memo:r.memo, salary:r.salary, baseSalary:r.base_salary, severanceStart:r.severance_start||null}));
@@ -1119,6 +1135,8 @@ async function loadAll(){
 }
 
 function clearHRData(){
+  if(typeof StaffHub!=='undefined')StaffHub.reset();
+  if(typeof StaffPay!=='undefined')StaffPay.reset();
   data=emptyHRData();currentProfileTeacher=null;candidateUndo=null;candidateNotice='';candidateDrag=null;candidateBusy=false;candidateHireTeacherId=null;dragSrcId=null;leaveHistoryTeacher=null;_editCtx=null;_teacherFilter='all';
   if(typeof withdrawalViews!=='undefined')for(const id of [...withdrawalViews.keys()])disposeWithdrawalView(id);
   if(typeof Chart!=='undefined'&&Chart.instances)for(const chart of Object.values(Chart.instances))chart.destroy();
@@ -1132,13 +1150,13 @@ let currentProfileTeacher=null;
 // 그룹 구조: 각 그룹에 속한 페이지들
 const GROUPS = {
   dashboard: ['dashboard'],
-  teachers:  ['teachers','exited','onboarding'],
-  payroll:   ['payroll'],
+  teachers:  ['teachers','team','exited','onboarding'],
+  payroll:   ['payroll','payhistory'],
   records:   ['interview','checkin','leave','retention'],
   more:      ['contract','signals','birthday','settings']
 };
 const GROUP_LABELS = {
-  teachers: [['teachers','👥 재직 강사'],['exited','📁 퇴사·예정'],['onboarding','🚀 온보딩']],
+  teachers: [['team','직원 현황'],['teachers','👥 재직 강사'],['exited','📁 퇴사·예정'],['onboarding','🚀 온보딩']],
   records:  [['interview','💬 면담'],['checkin','✅ 체크인'],['leave','📅 연차'],['retention','📈 퇴원율']],
   more:     [['contract','📋 계약 일정'],['signals','⚠️ 이탈 신호 가이드'],['birthday','🎂 생일'],['settings','⚙️ 설정']]
 };
@@ -1316,6 +1334,8 @@ function render(){
   if(!AppAuth.isAuthorized())return;
   applyEmploymentPlans();
   if(currentSubPage==='payroll'&&typeof PayrollApp!=='undefined')PayrollApp.render();
+  if(currentSubPage==='team'&&typeof StaffHub!=='undefined')void StaffHub.load();
+  if(currentSubPage==='payhistory'&&typeof StaffPay!=='undefined')void StaffPay.load();
   renderDash();renderTeachers();renderInterviewLog();renderCheckin();renderContract();
   renderSignals();renderBirthday();renderLeave();renderExited();renderRetention();populateSels();renderPositionList();
   document.getElementById('today-date').textContent=new Date().toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'long'});
@@ -2059,6 +2079,7 @@ function renderInnerInfo(name){
         ${isEx?`<div>${lbl('근로계약 종료일')}${val(t.end)}</div>`:''}
       </div>
       ${!isEx&&t.branch!=='potential'?contractInfo(t):''}
+      ${!isEx&&t.branch!=='potential'?`<div class="hub-tools"><button type="button" class="staff-btn" onclick="StaffHub.open(${t.id})">근무·연차·면담</button><button type="button" class="staff-btn" onclick="PayrollApp.openTeacher(currentProfileTeacher)">전체 급여 내역 ↗</button></div>`:''}
       <div class="g2">
         <div>${lbl('생년월일')}${val(t.birth)}</div>
         <div>${lbl('연락처')}${val(t.phone)}</div>
@@ -2225,9 +2246,9 @@ function renderInnerSalary(name){
     html+=`<div class="salary-row"><div class="salary-date">${s.date}</div><div class="salary-amount">${fmtAmt(s.amount,s.reason)}</div><div class="salary-change ${diff>0?'sc-up':diff<0?'sc-down':'sc-same'}">${changeStr||'동일'}</div><div style="flex:1;font-size:12px;color:#555;padding-left:8px;">${tags}${pr.n}</div><button onclick="openEditModal('salary',${s.id},'${name}')" style="background:none;border:none;cursor:pointer;font-size:14px;padding:0 4px;opacity:0.5;flex-shrink:0;" title="수정">✏️</button><button onclick="deleteRecord('salary',${s.id},'${name}')" style="background:none;border:none;cursor:pointer;font-size:14px;padding:0 4px;opacity:0.5;flex-shrink:0;" title="삭제">🗑️</button></div>`;
   });
   if(base){html+=`<div class="salary-row"><div class="salary-date">입사${t?.start?' ('+t.start+')':''}</div><div class="salary-amount">${fmtAmt(base,'')}</div><div class="salary-change sc-same">초봉</div><button onclick="deleteBaseSalary('${name}')" style="background:none;border:none;cursor:pointer;font-size:14px;padding:0 4px;opacity:0.5;flex-shrink:0;" title="삭제">🗑️</button></div>`;}
-  document.getElementById('inner-salary').innerHTML=(html||'<div class="empty">급여 기록 없음</div>')
+  document.getElementById('inner-salary').innerHTML=(t&&t.branch!=='potential'?'<button type="button" class="staff-btn primary" onclick="PayrollApp.openTeacher(currentProfileTeacher)">입사 이후 전체 급여 ↗</button>':'')+(html||'<div class="empty">급여 기록 없음</div>')
     +`<button class="btn btn-sm" style="margin-top:12px;width:auto" onclick="document.getElementById('salary-add-form').style.display=document.getElementById('salary-add-form').style.display==='none'?'block':'none'">+ 급여 변경 기록</button>
-    <button class="btn btn-sm" style="margin-top:12px;width:auto" onclick="PayrollApp.openTeacher(currentProfileTeacher)">월별 지급 내역 보기</button>`;
+    `;
 }
 
 function renderInnerCheckins(name){
@@ -2367,7 +2388,7 @@ async function processExit(){
   if(LeaveCore.day(exitDate)===null){alert('퇴사일을 확인해주세요.');return;}
   if(exitDate>LeaveCore.today()){alert('미래 날짜는 위의 퇴사 예정 등록을 이용해주세요.');return;}
   if(!confirm(`${name} 강사를 퇴사 처리할까요?`))return;
-  const exRow={name:t.name, branch:t.branch, position:t.position,
+  const exRow={name:t.name, history_teacher_id:t.id, branch:t.branch, position:t.position,
     start_date:t.start||null, end_date:t.end||null, exit_date:exitDate,
     months:moIn(t.start||exitDate),
     reason:document.getElementById('ex-reason').value,
@@ -2763,7 +2784,11 @@ async function saveEdit(){
 </script>
 <script src="payroll-core.js"></script>
 <script src="site-auth.js?v=email-link-1"></script>
-<script src="payroll.js"></script>
+<script src="payroll.js?v=staff-1"></script>
+<script src="staff-history.js"></script>
+<script src="staff-work.js"></script>
+<script src="staff-pay.js"></script>
+<script src="staff-hub.js"></script>
 </div>
 </body>
 </html>
