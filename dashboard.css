@@ -213,3 +213,26 @@
   #page-dashboard .hd-event{column-gap:4px}
   #page-dashboard .hd-events .hd-title button{font-size:10px}
 }
+/* Keep the three closest dates on ordinary phones. On short screens
+   the full event lists remain available through each panel's header. */
+@media (max-width:800px) and (max-height:785px){
+  #hr-app:has(#page-dashboard.active){--hd-gap:6px}
+  .main:has(>#page-dashboard.active){padding-block:5px}
+  .hd-panel{padding-bottom:3px}
+  .hd-title{min-height:35px}
+  #page-dashboard .hd-overview button{padding-block:8px}
+  #page-dashboard .hd-event{min-height:43px}
+  #page-dashboard .hd-event:nth-child(n+4){display:none}
+}
+@media (max-width:800px) and (max-height:725px){
+  #page-dashboard .hd-event:nth-child(n+3){display:none}
+}
+@media (max-width:800px) and (max-height:695px){
+  .hd-heading{display:none}
+}
+@media (max-width:340px){
+  .hd-events .hd-title h2{font-size:11px}
+  .hd-events .hd-title{gap:2px}
+  .hd-event .hd-name{font-size:11px}
+  .hd-deadline{min-width:39px;padding-inline:2px}
+}
