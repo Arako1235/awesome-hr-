@@ -56,7 +56,7 @@ const StaffHub=(()=>{
       ${tile('work','근무시간',work?W.length(w.minutes):'—',w.days&&w.known<w.days?w.known+'일만 합산':'')}
       ${tile('leave','잔여 연차',leave.remaining==null?'미확인':leave.remaining+'일',leave.remaining!=null?'사용·예정 '+leave.used+'일':'')}
       ${tile('talk','최근 면담',dateText(interviews[0]?.date),promises.length?'미이행 '+promises.length+'건':interviews.length+'건',promises.length?'needs':'')}
-      ${tile('risk','위험도','<span class="badge b-'+sc(t)+'">'+scL(t)+'</span>')}
+      ${tile('risk','위험도','<span class="badge b-'+sc(t)+'">'+scL(t)+'</span>',p.reviews[0]?.score!=null?'만족도 '+E(p.reviews[0].score)+'/10':'')}
       ${tile('pay','계산 실지급액',cash(net),payLabel,'hub-pay')}
     </div>`;
   }
@@ -129,7 +129,7 @@ const StaffHub=(()=>{
       const labels={none:'없음',burnout:'번아웃 징후',communication:'소통 회피',personal:'개인사정 변화',overload:'수업 부담 호소',jobhunt:'타 직장 언급'};
       body='<h3>현재 상태 · '+scL(t)+'</h3><p class="sp-note">등록된 체크인 신호와 관리자가 확인한 상태입니다. 근무시간·급여·계약일은 위험도 산정에 쓰지 않습니다.</p>'+
         (data.teachers.some(x=>x.id===id)?'<div class="hub-tools"><label>관리 상태<select id="hub-status">'+['safe','warn','danger'].map((v,i)=>'<option value="'+v+'" '+(t.status===v?'selected':'')+'>'+['안정','주의','위험'][i]+'</option>').join('')+'</select></label>'+button('상태 저장','StaffHub.review('+id+',this)')+links('checkin','체크인 기록 ↗')+'</div><p id="hub-response" role="status"></p>':'')+
-        '<h3>'+p.asOf+'까지 체크인</h3>'+(reviews.map(r=>record(r.date+' · '+(labels[r.signal]||'미등록'),[r.stage,r.hard,r.need].filter(Boolean).join(' · '))).join('')||empty('체크인 기록이 없습니다.'));
+        '<h3>'+p.asOf+'까지 체크인</h3>'+(reviews.map(r=>record(r.date+' · '+(labels[r.signal]||'미등록'),[r.stage,r.score!=null?'만족도 '+r.score+'/10':'',r.hard,r.need].filter(Boolean).join(' · '))).join('')||empty('체크인 기록이 없습니다.'));
     }
     dialog(t.name+' · '+t.branch,top+body);
   }

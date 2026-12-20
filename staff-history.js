@@ -11,7 +11,12 @@
   }
   function rowKey(branch,entry){
     const key=String(entry.employee_key);
-    return /^teacher:\d+$/.test(key)?key:JSON.stringify([branch,key,entry.name]);
+    return /^(teacher|archived):\d+$/.test(key)?key:JSON.stringify([branch,key,entry.name]);
+  }
+  function eligible(people,branch,period){
+    const m=month(period);
+    return people.filter(t=>t.branch===branch&&t.branch!=='potential'&&(!t.start||month(t.start)<=m)&&
+      (!(t.plannedExitDate||t.exitDate)||month(t.plannedExitDate||t.exitDate)>=m));
   }
   function catalog(people,runs){
     const index=new Map();
@@ -84,5 +89,5 @@
     }
     return [['월별 급여',main],['지급 기록',payments],['수당 상세',extras]];
   }
-  return {identity,rowKey,catalog,timeline,totals,sheets};
+  return {identity,rowKey,eligible,catalog,timeline,totals,sheets};
 });

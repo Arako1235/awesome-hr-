@@ -70,8 +70,12 @@ const StaffPay=(()=>{
     const sums=H.totals(active),show=only?active.filter(p=>p.rows.length):active;
     const metric=(label,value,desc)=>'<div><small>'+label+'</small><strong>'+value+'</strong><small>'+desc+'</small></div>';
     const info=person.unlinked?'이름으로만 남은 원본입니다. 직원별 합계에 자동으로 포함하지 않습니다.':
-      !person.from?'입사일이 없어 등록된 월만 표시합니다.':person.teacher?.exitDate&&!person.teacher?.sourceTeacherId&&!person.teacher?.historyTeacherId?'직원 번호가 없는 과거 퇴사자입니다. 미연결 원본을 확인하세요.':'';
-    const rateChanges=person.teacher?(data.salaryHistory[person.name]||[]).filter(e=>!year||String(e.date).startsWith(year)).sort((a,b)=>b.date.localeCompare(a.date)):[];
+      !person.from?'입사일이 없어 등록된 월만 표시합니다.':person.teacher?.exitDate&&!person.teacher?.sourceTeacherId&&!person.teacher?.historyTeacherId?'과거 퇴사자입니다. 직접 연결한 급여만 포함되므로 미연결 원본도 확인하세요.':'';
+    const oneProfile=person.teacher&&people.filter(p=>p.teacher&&p.name===person.name).length===1;
+    const rateChanges=oneProfile?(data.salaryHistory[person.name]||[]).filter(e=>e.date&&(!year||e.date.startsWith(year))
+      &&(!person.teacher.start||e.date>=person.teacher.start)&&(!person.to||e.date.slice(0,7)<=person.to)
+      &&e.date<=LeaveCore.today()).sort((a,b)=>b.date.localeCompare(a.date)):[];
+    const rateLabel=e=>String(e.reason||'').includes('[시급]')?money(e.amount>=1000?e.amount:e.amount*10000)+'/시간':fmtSal(e.amount);
     const span=active.length?active.at(-1).month+' ~ '+active[0].month:'등록 기간 없음';
     root().innerHTML=`<div class="sp-controls">${menu}
       <label>조회 기간<select id="sp-year"><option value="">입사 이후 전체</option>${years.map(y=>'<option '+(y===year?'selected':'')+' value="'+y+'">'+y+'년</option>').join('')}</select></label>
@@ -95,7 +99,7 @@ const StaffPay=(()=>{
         return '<details class="sp-year" '+(year||stats.months?'open':'')+'><summary>'+y+'년 <small>기록 '+stats.months+'개월'+(!only&&stats.missing?' · 자료 없음 '+stats.missing+'개월':'')+'</small></summary>'+set.map(periodRow).join('')+'</details>';
       }).join('')||'<p class="sp-empty">선택한 기간의 급여 내역이 없습니다.</p>'}
     </div>
-    ${rateChanges.length?'<details class="sp-rates"><summary>약정 급여 변경 이력 · '+rateChanges.length+'건</summary><p>월별 지급 기록과 별개입니다.</p>'+rateChanges.map(e=>'<div>'+esc(e.date)+'　'+esc(fmtSal(e.amount))+'　'+esc(e.reason)+'</div>').join('')+'</details>':''}`;
+    ${rateChanges.length?'<details class="sp-rates"><summary>약정 급여 변경 이력 · '+rateChanges.length+'건</summary><p>월별 지급 기록과 별개입니다.</p>'+rateChanges.map(e=>'<div>'+esc(e.date)+'　'+esc(rateLabel(e))+'　'+esc(e.reason)+'</div>').join('')+'</details>':''}`;
     document.getElementById('sp-person').onchange=e=>{selected=people[Number(e.target.value)].key;year='';draw();};
     document.getElementById('sp-year').onchange=e=>{year=e.target.value;draw();};
     document.getElementById('sp-only').onchange=e=>{only=e.target.checked;draw();};

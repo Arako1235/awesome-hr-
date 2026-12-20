@@ -36,6 +36,16 @@ test('last working month caps expected periods, extra records stay visible',()=>
   const a=H.timeline(p,'2026-01-02');assert.equal(a.length,3);assert.ok(a[0].outside);
   assert.equal(H.totals(a).net,null);assert.equal(H.totals(a).paid,null);
 });
+test('explicit link options respect the earning month, branch and separate archival ID',()=>{
+  const former={...t,exitDate:'2025-02-19'},current={...t,start:'2025-04-01'};
+  const list=[former,current,{...t,id:42,branch:'중계'}];
+  assert.deepEqual(H.eligible(list,'공릉','2025-02-01'),[former]);
+  assert.deepEqual(H.eligible(list,'공릉','2025-03'),[]);
+  assert.deepEqual(H.eligible(list,'공릉','2025-04'),[current]);
+  const a=run('2025-02');a.entries[0].employee_key=H.identity(former);
+  const [old,active]=H.catalog(list,[a]);
+  assert.equal(old.rows.length,1);assert.equal(active.rows.length,0);
+});
 test('confirmed payment and duplicate month with different campuses',()=>{
   const a=run('2024-12','confirmed');a.payments=[payment,{...payment,amount:1000}];
   const [p]=H.catalog([t],[a,run('2024-12','draft','중계')]);
